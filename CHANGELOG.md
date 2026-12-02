@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.11.0] - 2026-12-02
 
 ### Added
 
@@ -18,7 +18,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
-- Instance settings now accept the UI's jsonrpc and json2 transport values instead of rejecting non-auto transports on save.
+- Instance settings now accept the UI's `jsonrpc` and `json2` transport values instead of rejecting non-auto transports on save.
 
 ## [0.10.0] - 2026-11-22
 
@@ -280,6 +280,7 @@ changes.
   values must be JSON objects, and domain filters must use nested clauses.
 - No MCP tools were removed or renamed.
 
+[0.11.0]: https://github.com/dimastriann/odoo-erp-mcp/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/dimastriann/odoo-erp-mcp/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/dimastriann/odoo-erp-mcp/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/dimastriann/odoo-erp-mcp/compare/v0.7.0...v0.8.0
