@@ -18,7 +18,9 @@ use crate::tools::catalog::ToolName;
 pub enum RpcTransport {
     #[default]
     Auto,
+    #[serde(rename = "jsonrpc", alias = "json_rpc")]
     JsonRpc,
+    #[serde(rename = "json2", alias = "json_2")]
     Json2,
 }
 
@@ -965,6 +967,32 @@ mod tests {
             Ok((reference.as_str() == "ODOO_TEST_PASSWORD")
                 .then(|| SecretString::from("resolved-password")))
         }
+    }
+
+    #[test]
+    fn rpc_transport_accepts_admin_ui_and_legacy_wire_values() {
+        for (transport, wire) in [
+            (RpcTransport::Auto, "auto"),
+            (RpcTransport::JsonRpc, "jsonrpc"),
+            (RpcTransport::Json2, "json2"),
+        ] {
+            assert_eq!(
+                serde_json::to_value(transport).unwrap(),
+                serde_json::json!(wire)
+            );
+            assert_eq!(
+                serde_json::from_value::<RpcTransport>(serde_json::json!(wire)).unwrap(),
+                transport
+            );
+        }
+        assert_eq!(
+            serde_json::from_value::<RpcTransport>(serde_json::json!("json_rpc")).unwrap(),
+            RpcTransport::JsonRpc
+        );
+        assert_eq!(
+            serde_json::from_value::<RpcTransport>(serde_json::json!("json_2")).unwrap(),
+            RpcTransport::Json2
+        );
     }
 
     #[test]

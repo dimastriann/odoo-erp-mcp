@@ -16,6 +16,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - Typed natural-language query intent schema with domain, field, metric, and limit validation.
 - `odoo-plan-query` for resolving models, fields, relationship paths, domains, explanations, and cost estimates into read-only plans, with evaluation cases for common queries.
 
+### Fixed
+
+- Instance settings now accept the UI's jsonrpc and json2 transport values instead of rejecting non-auto transports on save.
+
 ## [0.10.0] - 2026-11-22
 
 ### Added
