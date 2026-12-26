@@ -3,8 +3,10 @@
 use crate::error::AppError;
 use crate::lifecycle::operation::{Operation, OperationKind};
 use crate::odoo::OdooClient;
+use chrono::{DateTime, NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -104,20 +106,35 @@ pub(crate) async fn verify_update(
         .await?;
     let mut result = VerificationResult::new(operation, VerificationStatus::Verified);
     result.checked_records = records.as_array().map_or(0, Vec::len);
+    let mut mismatched_fields = BTreeSet::new();
+    let mut unverifiable_fields = BTreeSet::new();
+    if let Some(records) = records.as_array() {
+        for record in records {
+            let (mismatched, unverifiable) = compare_record_values(record, &vals);
+            mismatched_fields.extend(mismatched);
+            unverifiable_fields.extend(unverifiable);
+        }
+    }
     if let Some(status) = classify_coverage(result.checked_records, ids.len()) {
         result.status = status;
         result
             .mismatches
             .push("Not all updated records could be verified".to_string());
-    } else if records.as_array().is_some_and(|items| {
-        items
-            .iter()
-            .any(|record| !record_matches_values(record, &vals))
-    }) {
+    } else if !mismatched_fields.is_empty() {
         result.status = VerificationStatus::Mismatch;
-        result
-            .mismatches
-            .push("Updated fields do not match the requested values".to_string());
+        result.mismatches.push(format!(
+            "Updated fields do not match the requested values: {}",
+            mismatched_fields.into_iter().collect::<Vec<_>>().join(", ")
+        ));
+    } else if !unverifiable_fields.is_empty() {
+        result.status = VerificationStatus::Partial;
+        result.mismatches.push(format!(
+            "Updated fields could not be verified: {}",
+            unverifiable_fields
+                .into_iter()
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
     }
     Ok(result)
 }
@@ -126,10 +143,174 @@ fn classify_coverage(checked: usize, expected: usize) -> Option<VerificationStat
     (checked < expected).then_some(VerificationStatus::Partial)
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum FieldComparison {
+    Equal,
+    Different,
+    Unverifiable,
+}
+
+fn is_empty_value(value: &Value) -> bool {
+    match value {
+        Value::Null => true,
+        Value::Bool(false) => true,
+        Value::String(text) => text.is_empty(),
+        Value::Array(items) => items.is_empty(),
+        _ => false,
+    }
+}
+
+fn parse_temporal(value: &str) -> Option<NaiveDateTime> {
+    NaiveDateTime::parse_from_str(value, "%Y-%m-%d %H:%M:%S")
+        .ok()
+        .or_else(|| NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S").ok())
+        .or_else(|| {
+            DateTime::parse_from_rfc3339(value)
+                .ok()
+                .map(|parsed| parsed.naive_utc())
+        })
+        .or_else(|| {
+            NaiveDate::parse_from_str(value, "%Y-%m-%d")
+                .ok()
+                .and_then(|date| date.and_hms_opt(0, 0, 0))
+        })
+}
+
+fn same_number(left: &Value, right: &Value) -> bool {
+    if let (Some(left), Some(right)) = (left.as_i64(), right.as_i64()) {
+        return left == right;
+    }
+    let (Some(left), Some(right)) = (left.as_f64(), right.as_f64()) else {
+        return false;
+    };
+    if left == right {
+        return true;
+    }
+    let scale = left.abs().max(right.abs()).max(1.0);
+    (left - right).abs() <= 1e-6 * scale
+}
+
+fn id_set_from_read(value: &Value) -> Option<BTreeSet<i64>> {
+    let items = value.as_array()?;
+    let mut ids = BTreeSet::new();
+    for item in items {
+        let id = match item {
+            Value::Number(number) => number.as_i64()?,
+            Value::Array(entry) => entry.first().and_then(Value::as_i64)?,
+            Value::Object(object) => object.get("id").and_then(Value::as_i64)?,
+            _ => return None,
+        };
+        ids.insert(id);
+    }
+    Some(ids)
+}
+
+fn expected_id_set(value: &Value) -> Option<BTreeSet<i64>> {
+    let items = value.as_array()?;
+    if items.iter().all(Value::is_number) {
+        return items
+            .iter()
+            .map(Value::as_i64)
+            .collect::<Option<BTreeSet<_>>>();
+    }
+    if items.len() == 1 {
+        let command = items[0].as_array()?;
+        match command.first().and_then(Value::as_i64) {
+            Some(5) => return Some(BTreeSet::new()),
+            Some(6) => {
+                let ids = command.get(2)?.as_array()?;
+                return ids.iter().map(Value::as_i64).collect();
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
+fn compare_sequence(expected: &Value, actual: &Value) -> FieldComparison {
+    let Some(expected_ids) = expected_id_set(expected) else {
+        return FieldComparison::Unverifiable;
+    };
+    let Some(actual_ids) = id_set_from_read(actual) else {
+        return FieldComparison::Unverifiable;
+    };
+    if expected_ids == actual_ids {
+        FieldComparison::Equal
+    } else {
+        FieldComparison::Different
+    }
+}
+
+fn compare_field_value(expected: &Value, actual: &Value) -> FieldComparison {
+    if expected == actual {
+        return FieldComparison::Equal;
+    }
+    if is_empty_value(expected) && is_empty_value(actual) {
+        return FieldComparison::Equal;
+    }
+    if expected.is_number() && actual.is_number() {
+        return if same_number(expected, actual) {
+            FieldComparison::Equal
+        } else {
+            FieldComparison::Different
+        };
+    }
+    if let Some(expected_id) = expected.as_i64() {
+        if let Some(items) = actual.as_array()
+            && !items.is_empty()
+            && items.len() <= 2
+            && items.first().and_then(Value::as_i64) == Some(expected_id)
+        {
+            return FieldComparison::Equal;
+        }
+        return FieldComparison::Different;
+    }
+    if let (Some(expected), Some(actual)) = (expected.as_str(), actual.as_str()) {
+        if let (Some(expected_time), Some(actual_time)) =
+            (parse_temporal(expected), parse_temporal(actual))
+        {
+            return if expected_time == actual_time {
+                FieldComparison::Equal
+            } else {
+                FieldComparison::Different
+            };
+        }
+        return FieldComparison::Different;
+    }
+    if expected.is_array() && actual.is_array() {
+        return compare_sequence(expected, actual);
+    }
+    FieldComparison::Different
+}
+
+fn compare_record_values(
+    record: &Value,
+    values: &serde_json::Map<String, Value>,
+) -> (BTreeSet<String>, BTreeSet<String>) {
+    let mut mismatched = BTreeSet::new();
+    let mut unverifiable = BTreeSet::new();
+    for (field, expected) in values {
+        match record.get(field) {
+            Some(actual) => match compare_field_value(expected, actual) {
+                FieldComparison::Equal => {}
+                FieldComparison::Different => {
+                    mismatched.insert(field.clone());
+                }
+                FieldComparison::Unverifiable => {
+                    unverifiable.insert(field.clone());
+                }
+            },
+            None => {
+                mismatched.insert(field.clone());
+            }
+        }
+    }
+    (mismatched, unverifiable)
+}
+
 fn record_matches_values(record: &Value, values: &serde_json::Map<String, Value>) -> bool {
-    values
-        .iter()
-        .all(|(field, expected)| record.get(field) == Some(expected))
+    let (mismatched, unverifiable) = compare_record_values(record, values);
+    mismatched.is_empty() && unverifiable.is_empty()
 }
 
 pub(crate) async fn verify_delete(
@@ -232,5 +413,77 @@ mod tests {
         assert_ne!(VerificationStatus::Mismatch, VerificationStatus::Unknown);
         let encoded = serde_json::to_value(VerificationStatus::Unknown).unwrap();
         assert_eq!(encoded, json!("unknown"));
+    }
+
+    #[test]
+    fn many2one_read_shapes_match_requested_ids() {
+        assert_eq!(
+            compare_field_value(&json!(7), &json!([7, "Azure Interior"])),
+            FieldComparison::Equal
+        );
+        assert_eq!(
+            compare_field_value(&json!(7), &json!([8, "Other"])),
+            FieldComparison::Different
+        );
+        assert_eq!(
+            compare_field_value(&json!(false), &json!([])),
+            FieldComparison::Equal
+        );
+    }
+
+    #[test]
+    fn temporal_and_numeric_values_are_compared_semantically() {
+        assert_eq!(
+            compare_field_value(&json!("2026-01-01 10:00:00"), &json!("2026-01-01T10:00:00")),
+            FieldComparison::Equal
+        );
+        assert_eq!(
+            compare_field_value(&json!("2026-01-01"), &json!("2026-01-01 00:00:00")),
+            FieldComparison::Equal
+        );
+        assert_eq!(
+            compare_field_value(&json!("2026-01-01"), &json!("2026-01-02")),
+            FieldComparison::Different
+        );
+        assert_eq!(
+            compare_field_value(&json!(10.0), &json!(10.0000000001)),
+            FieldComparison::Equal
+        );
+        assert_eq!(
+            compare_field_value(&json!(10.0), &json!(10.5)),
+            FieldComparison::Different
+        );
+    }
+
+    #[test]
+    fn x2many_commands_are_verified_or_marked_unverifiable() {
+        assert_eq!(
+            compare_field_value(&json!([[6, 0, [1, 2]]]), &json!([2, 1])),
+            FieldComparison::Equal
+        );
+        assert_eq!(
+            compare_field_value(&json!([1, 2]), &json!([1, 2, 3])),
+            FieldComparison::Different
+        );
+        assert_eq!(
+            compare_field_value(&json!([[4, 1]]), &json!([1, 2])),
+            FieldComparison::Unverifiable
+        );
+    }
+
+    #[test]
+    fn empty_odoo_values_are_equivalent() {
+        assert_eq!(
+            compare_field_value(&json!(null), &json!(false)),
+            FieldComparison::Equal
+        );
+        assert_eq!(
+            compare_field_value(&json!(""), &json!(false)),
+            FieldComparison::Equal
+        );
+        assert_eq!(
+            compare_field_value(&json!(true), &json!(false)),
+            FieldComparison::Different
+        );
     }
 }

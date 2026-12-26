@@ -148,9 +148,19 @@ async fn execute_verified(
         })),
     );
     if !verified {
-        return Err(AppError::internal(format!(
-            "Mutation verification failed: {:?}",
-            verification.mismatches
+        let detail = if verification.mismatches.is_empty() {
+            "no verification details".to_string()
+        } else {
+            verification.mismatches.join("; ")
+        };
+        let status = match verification.status {
+            VerificationStatus::Verified => "verified",
+            VerificationStatus::Mismatch => "mismatch",
+            VerificationStatus::Partial => "partial",
+            VerificationStatus::Unknown => "unknown",
+        };
+        return Err(AppError::verification(format!(
+            "Mutation executed but verification ended with status {status}: {detail}. Do not retry this mutation blindly; read the affected records to confirm the final state."
         )));
     }
     Ok(response)
@@ -2446,6 +2456,78 @@ mod tests {
             .find(|request| request.id.to_string() == approval_id)
             .unwrap();
         assert_eq!(decided.state, ApprovalState::Consumed);
+    }
+
+    #[tokio::test]
+    async fn update_verification_accepts_odoo_many2one_read_shape() {
+        let server = MockOdooServer::start_with_responses(vec![
+            authentication_success(7),
+            json_rpc_success(json!({"partner_id": {"readonly": false}})),
+            json_rpc_success(json!(true)),
+            json_rpc_success(json!([{"id": 41, "partner_id": [7, "Azure Interior"]}])),
+        ])
+        .await;
+        let client = OdooClient::new(
+            server.base_url().to_string(),
+            "test-db".to_string(),
+            "admin".to_string(),
+            "secret".to_string(),
+        )
+        .await
+        .unwrap();
+
+        let result = execute_tool(
+            ToolName::Update,
+            json!({"model": "res.partner", "ids": [41], "vals": {"partner_id": 7}}),
+            &RequestContext::new(),
+            &client,
+            TEST_QUERY_LIMITS,
+            900,
+        )
+        .await;
+
+        assert!(matches!(result, ToolExecutionResult::Success(value) if value == json!(true)));
+    }
+
+    #[tokio::test]
+    async fn update_verification_mismatch_reports_executed_mutation() {
+        let server = MockOdooServer::start_with_responses(vec![
+            authentication_success(7),
+            json_rpc_success(json!({"name": {"readonly": false}})),
+            json_rpc_success(json!(true)),
+            json_rpc_success(json!([{"id": 42, "name": "Other"}])),
+        ])
+        .await;
+        let client = OdooClient::new(
+            server.base_url().to_string(),
+            "test-db".to_string(),
+            "admin".to_string(),
+            "secret".to_string(),
+        )
+        .await
+        .unwrap();
+
+        let result = execute_tool(
+            ToolName::Update,
+            json!({"model": "res.partner", "ids": [42], "vals": {"name": "Expected"}}),
+            &RequestContext::new(),
+            &client,
+            TEST_QUERY_LIMITS,
+            900,
+        )
+        .await;
+
+        let ToolExecutionResult::Failure(error) = result else {
+            panic!("verification mismatch must not report success");
+        };
+        assert!(matches!(error, AppError::Verification { .. }));
+        let structured = serde_json::to_value(error.structured_response()).unwrap();
+        assert_eq!(structured["error"]["code"], "VERIFICATION_FAILED");
+        assert_eq!(structured["error"]["retryable"], false);
+        assert!(error.to_string().contains("Mutation executed"));
+        assert!(error.to_string().contains("Do not retry"));
+        assert!(error.to_string().contains("name"));
+        assert_eq!(server.requests().await.len(), 4);
     }
 
     #[tokio::test]

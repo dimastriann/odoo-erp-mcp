@@ -16,6 +16,7 @@ pub(crate) enum ErrorCode {
     Timeout,
     Transport,
     ToolDisabled,
+    Verification,
 }
 
 impl ErrorCode {
@@ -32,6 +33,7 @@ impl ErrorCode {
             Self::Timeout => "TIMEOUT",
             Self::Transport => "TRANSPORT_ERROR",
             Self::ToolDisabled => "TOOL_DISABLED",
+            Self::Verification => "VERIFICATION_FAILED",
         }
     }
 }
@@ -62,6 +64,7 @@ pub(crate) enum AppError {
     Timeout { message: String },
     Transport { message: String },
     ToolDisabled { message: String },
+    Verification { message: String },
 }
 
 impl AppError {
@@ -78,6 +81,7 @@ impl AppError {
             Self::Timeout { .. } => ErrorCode::Timeout,
             Self::Transport { .. } => ErrorCode::Transport,
             Self::ToolDisabled { .. } => ErrorCode::ToolDisabled,
+            Self::Verification { .. } => ErrorCode::Verification,
         }
     }
 
@@ -109,7 +113,8 @@ impl AppError {
             | Self::Protocol { message }
             | Self::Timeout { message }
             | Self::Transport { message }
-            | Self::ToolDisabled { message } => message.as_str(),
+            | Self::ToolDisabled { message }
+            | Self::Verification { message } => message.as_str(),
         }
     }
 
@@ -189,6 +194,12 @@ impl AppError {
             message: message.into(),
         }
     }
+
+    pub(crate) fn verification(message: impl Into<String>) -> Self {
+        Self::Verification {
+            message: message.into(),
+        }
+    }
 }
 
 impl Display for AppError {
@@ -204,7 +215,8 @@ impl Display for AppError {
             | Self::Protocol { message }
             | Self::Timeout { message }
             | Self::Transport { message }
-            | Self::ToolDisabled { message } => formatter.write_str(message),
+            | Self::ToolDisabled { message }
+            | Self::Verification { message } => formatter.write_str(message),
         }
     }
 }
@@ -316,6 +328,7 @@ mod tests {
             (AppError::protocol(""), "PROTOCOL_ERROR"),
             (AppError::timeout(""), "TIMEOUT"),
             (AppError::transport(""), "TRANSPORT_ERROR"),
+            (AppError::verification(""), "VERIFICATION_FAILED"),
         ];
 
         for (error, expected) in cases {
@@ -335,6 +348,7 @@ mod tests {
             AppError::input_validation("invalid input"),
             AppError::internal("internal error"),
             AppError::protocol("malformed response"),
+            AppError::verification("verification failed"),
         ];
         assert!(permanent_errors.iter().all(|error| !error.is_retryable()));
     }
@@ -436,6 +450,11 @@ mod tests {
                 AppError::transport("transport message"),
                 "TRANSPORT_ERROR",
                 true,
+            ),
+            (
+                AppError::verification("verification message"),
+                "VERIFICATION_FAILED",
+                false,
             ),
         ];
 
