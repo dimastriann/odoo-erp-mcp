@@ -16,6 +16,7 @@ pub(crate) enum Capability {
     Financial,
     #[allow(dead_code)] // Reserved for administrative operations.
     Admin,
+    Approve,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -181,6 +182,7 @@ impl Capability {
             Self::Workflow => "workflow",
             Self::Financial => "financial",
             Self::Admin => "admin",
+            Self::Approve => "approve",
         }
     }
 }
@@ -248,6 +250,7 @@ mod tests {
         assert_eq!(Capability::Workflow.as_str(), "workflow");
         assert_eq!(Capability::Financial.as_str(), "financial");
         assert_eq!(Capability::Admin.as_str(), "admin");
+        assert_eq!(Capability::Approve.as_str(), "approve");
     }
 
     #[test]
@@ -502,6 +505,10 @@ mod tests {
         assert_eq!(
             evaluate_legacy_mode("crud", Capability::Delete),
             PolicyDecision::Allow
+        );
+        assert_eq!(
+            evaluate_legacy_mode("crud", Capability::Approve),
+            PolicyDecision::Deny
         );
         assert_eq!(
             evaluate_legacy_mode("unknown", Capability::Read),

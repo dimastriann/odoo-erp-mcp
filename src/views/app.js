@@ -27,7 +27,7 @@ createApp({
         const toolPage = ref(1);
         const promptPage = ref(1);
         const approvalPage = ref(1);
-        const capabilities = ['read', 'create', 'update', 'delete', 'workflow', 'financial', 'admin'];
+        const capabilities = ['read', 'create', 'update', 'delete', 'workflow', 'financial', 'admin', 'approve'];
 
         const activeCount = computed(() => config.value.instances.filter(item => item.active).length);
         const filteredInstances = computed(() => {

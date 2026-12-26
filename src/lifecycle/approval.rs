@@ -424,20 +424,60 @@ pub(crate) fn list_approvals() -> Result<Vec<ApprovalRequest>, AppError> {
     storage.list()
 }
 
-fn record_approval_decision(request: &ApprovalRequest, outcome: AuditOutcome) {
+fn record_approval_decision(
+    request: &ApprovalRequest,
+    outcome: AuditOutcome,
+    context: Option<&RequestContext>,
+) {
     let mut event = AuditEvent::new(AuditEventKind::ApprovalDecided, outcome)
         .with_instance(request.instance.clone())
         .with_tenant(request.tenant.clone())
         .with_details(json!({
             "approval_id": request.id.to_string(),
-            "state": request.state
+            "state": request.state,
+            "source": if context.is_some() { "mcp" } else { "web_ui" }
         }));
     event.model = Some(request.model.clone());
     event.operation_id = Some(request.operation_id.clone());
+    if let Some(context) = context {
+        event.request_id = Some(context.request_id.to_string());
+        event.actor = context.actor.subject.clone();
+        event.agent = context.agent.name.clone();
+        event.client = context.client.name.clone();
+    }
     let _ = audit::record(event);
 }
 
+pub(crate) fn get_approval(id: ApprovalId) -> Result<ApprovalRequest, AppError> {
+    let now = now_seconds();
+    let mut storage = global_approval_storage()
+        .lock()
+        .map_err(|_| AppError::internal("Approval storage lock is poisoned"))?;
+    let mut request = storage
+        .get(id)?
+        .ok_or_else(|| AppError::input_validation("Approval request does not exist"))?;
+    if request.expire_if_due(now) {
+        storage.update(request)?;
+        return Err(AppError::authorization("Approval request has expired"));
+    }
+    Ok(request)
+}
+
 pub(crate) fn approve_approval(id: ApprovalId) -> Result<ApprovalRequest, AppError> {
+    approve_approval_inner(id, None)
+}
+
+pub(crate) fn approve_approval_with_context(
+    id: ApprovalId,
+    context: &RequestContext,
+) -> Result<ApprovalRequest, AppError> {
+    approve_approval_inner(id, Some(context))
+}
+
+fn approve_approval_inner(
+    id: ApprovalId,
+    context: Option<&RequestContext>,
+) -> Result<ApprovalRequest, AppError> {
     let now = now_seconds();
     let mut storage = global_approval_storage()
         .lock()
@@ -451,11 +491,25 @@ pub(crate) fn approve_approval(id: ApprovalId) -> Result<ApprovalRequest, AppErr
     }
     request.approve()?;
     storage.update(request.clone())?;
-    record_approval_decision(&request, AuditOutcome::Allowed);
+    record_approval_decision(&request, AuditOutcome::Allowed, context);
     Ok(request)
 }
 
 pub(crate) fn reject_approval(id: ApprovalId) -> Result<ApprovalRequest, AppError> {
+    reject_approval_inner(id, None)
+}
+
+pub(crate) fn reject_approval_with_context(
+    id: ApprovalId,
+    context: &RequestContext,
+) -> Result<ApprovalRequest, AppError> {
+    reject_approval_inner(id, Some(context))
+}
+
+fn reject_approval_inner(
+    id: ApprovalId,
+    context: Option<&RequestContext>,
+) -> Result<ApprovalRequest, AppError> {
     let now = now_seconds();
     let mut storage = global_approval_storage()
         .lock()
@@ -469,7 +523,7 @@ pub(crate) fn reject_approval(id: ApprovalId) -> Result<ApprovalRequest, AppErro
     }
     request.reject()?;
     storage.update(request.clone())?;
-    record_approval_decision(&request, AuditOutcome::Denied);
+    record_approval_decision(&request, AuditOutcome::Denied, context);
     Ok(request)
 }
 

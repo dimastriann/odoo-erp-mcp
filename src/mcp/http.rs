@@ -729,11 +729,14 @@ async fn handle_mcp_request(
 
     let (core, session_id) =
         if method == "initialize" {
-            let core = Arc::new(Mutex::new(McpCore::new(
-                state.config.clone(),
-                state.client_manager.clone(),
-                state.runtime.clone(),
-            )));
+            let core = Arc::new(Mutex::new(
+                McpCore::new(
+                    state.config.clone(),
+                    state.client_manager.clone(),
+                    state.runtime.clone(),
+                )
+                .with_authenticated_actor(principal.subject.clone()),
+            ));
             let session_id = match state.sessions.lock().await.create(
                 core.clone(),
                 principal.hash,

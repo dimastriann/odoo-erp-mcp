@@ -26,7 +26,17 @@ fn tool_call_response(id: Value, result: ToolExecutionResult, revision: u64) -> 
     })
 }
 
+#[cfg(test)]
 fn request_context(client: &ClientIdentity, params: &Value, instance: String) -> RequestContext {
+    request_context_with_principal(client, params, instance, None)
+}
+
+fn request_context_with_principal(
+    client: &ClientIdentity,
+    params: &Value,
+    instance: String,
+    authenticated_actor: Option<&str>,
+) -> RequestContext {
     let metadata = params.get("_meta");
     let agent = metadata
         .and_then(|meta| meta.get("agent"))
@@ -44,22 +54,34 @@ fn request_context(client: &ClientIdentity, params: &Value, instance: String) ->
             )
         })
         .unwrap_or_default();
-    let actor = metadata
+    let display_name = metadata
         .and_then(|meta| meta.get("actor"))
-        .map(|identity| {
-            ActorIdentity::claimed(
-                identity
-                    .get("subject")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
-                identity
-                    .get("displayName")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
-                IdentitySource::RequestMetadata,
-            )
-        })
-        .unwrap_or_default();
+        .and_then(|identity| identity.get("displayName"))
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let actor = match authenticated_actor {
+        Some(subject) => ActorIdentity::claimed(
+            Some(subject.to_string()),
+            display_name,
+            IdentitySource::AuthenticatedTransport,
+        ),
+        None => metadata
+            .and_then(|meta| meta.get("actor"))
+            .map(|identity| {
+                ActorIdentity::claimed(
+                    identity
+                        .get("subject")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
+                    identity
+                        .get("displayName")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
+                    IdentitySource::RequestMetadata,
+                )
+            })
+            .unwrap_or_default(),
+    };
 
     RequestContext::identified(client.clone(), agent, actor, instance)
 }
@@ -69,6 +91,7 @@ pub(crate) struct McpCore {
     client_manager: ClientManager,
     runtime: McpRuntime,
     client_identity: ClientIdentity,
+    authenticated_actor: Option<String>,
 }
 
 impl McpCore {
@@ -82,7 +105,13 @@ impl McpCore {
             client_manager,
             runtime,
             client_identity: ClientIdentity::default(),
+            authenticated_actor: None,
         }
+    }
+
+    pub(crate) fn with_authenticated_actor(mut self, subject: Option<String>) -> Self {
+        self.authenticated_actor = subject;
+        self
     }
 
     pub(crate) async fn handle_request(&mut self, req: Value) -> Option<Value> {
@@ -91,6 +120,7 @@ impl McpCore {
             &self.config,
             &self.client_manager,
             &self.runtime,
+            self.authenticated_actor.as_deref(),
             &mut self.client_identity,
         )
         .await
@@ -165,6 +195,7 @@ async fn handle_request_with_identity(
     config: &Arc<RwLock<Config>>,
     client_manager: &ClientManager,
     runtime: &McpRuntime,
+    authenticated_actor: Option<&str>,
     client_identity: &mut ClientIdentity,
 ) -> Option<Value> {
     let method = req.get("method").and_then(|m| m.as_str()).unwrap_or("");
@@ -234,8 +265,12 @@ async fn handle_request_with_identity(
                 .get("instance")
                 .and_then(|i| i.as_str())
                 .unwrap_or("");
-            let audit_context =
-                request_context(client_identity, &params, instance_target.to_string());
+            let audit_context = request_context_with_principal(
+                client_identity,
+                &params,
+                instance_target.to_string(),
+                authenticated_actor,
+            );
             let globally_disabled = {
                 let conf = config.read().unwrap();
                 conf.global_settings
@@ -270,6 +305,14 @@ async fn handle_request_with_identity(
                         }
                         ToolName::ListBusinessReports => {
                             ToolExecutionResult::Success(crate::analytics::definitions())
+                        }
+                        ToolName::ListApprovals | ToolName::Approve | ToolName::Reject => {
+                            crate::tools::approvals::execute_approval_tool(
+                                tool_name,
+                                arguments.clone(),
+                                &audit_context,
+                                &conf,
+                            )
                         }
                         _ => ToolExecutionResult::Failure(AppError::internal(
                             "local tool is not implemented",
@@ -444,9 +487,13 @@ async fn handle_request_with_identity(
                 }
             };
 
-            let request_context =
-                request_context(client_identity, &params, instance_obj.name.clone())
-                    .with_tenant(instance_obj.tenant_id().to_string());
+            let request_context = request_context_with_principal(
+                client_identity,
+                &params,
+                instance_obj.name.clone(),
+                authenticated_actor,
+            )
+            .with_tenant(instance_obj.tenant_id().to_string());
             let span = observability::Span::new(
                 "tool_call",
                 json!({
@@ -599,6 +646,7 @@ async fn handle_request(
         config,
         client_manager,
         &runtime,
+        None,
         &mut ClientIdentity::default(),
     )
     .await
@@ -644,7 +692,8 @@ mod tests {
 
         let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
         let runtime = McpRuntime::new(sender);
-        handle_request_with_identity(req, &config, &client_manager, &runtime, &mut client).await;
+        handle_request_with_identity(req, &config, &client_manager, &runtime, None, &mut client)
+            .await;
 
         assert_eq!(client.name.as_deref(), Some("codex"));
         assert_eq!(client.version.as_deref(), Some("1.2.3"));
@@ -702,6 +751,47 @@ mod tests {
         assert_eq!(context.actor.display_name.as_deref(), Some("Ada"));
         assert_eq!(context.actor.source, IdentitySource::RequestMetadata);
         assert_eq!(context.instance, "production");
+    }
+
+    #[test]
+    fn authenticated_principal_overrides_request_metadata_actor() {
+        let client = ClientIdentity::default();
+        let params = json!({
+            "_meta": {"actor": {"subject": "spoofed", "displayName": "Ada"}}
+        });
+
+        let context =
+            request_context_with_principal(&client, &params, "prod".into(), Some("principal-1"));
+
+        assert_eq!(context.actor.subject.as_deref(), Some("principal-1"));
+        assert_eq!(context.actor.display_name.as_deref(), Some("Ada"));
+        assert_eq!(context.actor.source, IdentitySource::AuthenticatedTransport);
+        assert_eq!(
+            context.actor.source.trust(),
+            crate::context::IdentityTrust::Trusted
+        );
+    }
+
+    #[tokio::test]
+    async fn approval_tools_are_routed_without_an_odoo_connection() {
+        let config = multi_instance_config();
+        let client_manager = ClientManager::new();
+        let req = json!({
+            "jsonrpc": "2.0",
+            "id": 9,
+            "method": "tools/call",
+            "params": {"name": "odoo-list-approvals", "arguments": {}}
+        });
+
+        let resp = handle_request(req, &config, &client_manager).await.unwrap();
+
+        assert_ne!(resp["result"]["isError"], true);
+        assert!(
+            resp["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("\"approvals\"")
+        );
     }
 
     #[test]
@@ -786,6 +876,9 @@ mod tests {
             ("odoo-list-business-reports", &[][..]),
             ("odoo-business-report", &["report"][..]),
             ("odoo-plan-query", &["intent"][..]),
+            ("odoo-list-approvals", &[][..]),
+            ("odoo-approve", &["approval_id"][..]),
+            ("odoo-reject", &["approval_id"][..]),
         ];
 
         assert_eq!(tools.len(), expected_contracts.len());

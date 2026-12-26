@@ -23,6 +23,7 @@ A high-performance, secure Model Context Protocol (MCP) server built in Rust for
     - `odoo-preview`: Preview create, update, or delete operations without writing.
     - `odoo-get-model-schema`, `odoo-get-relations`, `odoo-get-enum-values`, `odoo-get-required-fields`, `odoo-find-relation-path`, `odoo-explain-relation`: Discover and explain Odoo semantics and relationships.
     - `odoo-list-workflows`, `odoo-workflow`: Run curated, approval-gated business actions such as sales-order confirmation, invoice posting, stock validation, cancellation, and sale-order chatter messages.
+    - `odoo-list-approvals`, `odoo-approve`, `odoo-reject`: Inspect and decide approval requests from an MCP chat session; requires the `approve` capability.
     - `odoo-plan-query`: Compile a typed, read-only natural-language query intent into a validated plan with resolved models, fields, relationships, domain, explanation, and cost estimate.
     - `odoo-aggregate`, `odoo-list-business-reports`, `odoo-business-report`: Run protected aggregations and curated sales, inventory, CRM, accounting, and purchasing reports. Reports accept `company_id`, resolve its currency, and return the effective date range and timezone.
 - **Multi-Instance Support**: Configure and keep **multiple Odoo instances active simultaneously**. Each tool call can target a specific instance by ID or name, or fall back to the default active one.
@@ -392,6 +393,27 @@ bulk-record risk overrides (`models`, `fields`, `bulk`).
 An identical retry after human approval consumes the matching approved request
 once, even when the caller omits `approval_id`. Passing the `approval_id` from
 the `approval_required` result is still supported and recommended.
+
+#### Chat approvals
+
+`odoo-list-approvals`, `odoo-approve`, and `odoo-reject` let an agent inspect
+and decide approval requests from the chat session without opening the admin
+UI. They are gated by the `approve` capability, which is denied by legacy
+`crud` and `read_only` modes. Grant it explicitly in an instance capability
+policy:
+
+```json
+"permissions": { "allow": ["read", "create", "update", "delete", "approve"] }
+```
+
+For remote MCP, add `approve` to an RBAC role's `allow` list instead. Requests
+are owned by the requesting actor; `odoo-approve` and `odoo-reject` only decide
+requests whose actor matches the authenticated caller, and the decision audit
+event records that caller. Remote MCP binds approval ownership to the
+authenticated principal subject rather than `_meta.actor` claims.
+
+Anyone with the `approve` capability can approve their own request, so grant it
+only to accounts that are allowed to authorize high-risk mutations.
 
 #### Batch mutation semantics
 

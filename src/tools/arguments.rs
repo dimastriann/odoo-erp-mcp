@@ -1,4 +1,5 @@
 use crate::intent::QueryIntent;
+use crate::lifecycle::approval::ApprovalState;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -265,6 +266,17 @@ pub(crate) struct WorkflowArgs {
 }
 
 #[derive(Debug, Deserialize)]
+pub(crate) struct ListApprovalsArgs {
+    #[serde(default)]
+    pub(crate) state: Option<ApprovalState>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct ApprovalDecisionArgs {
+    pub(crate) approval_id: String,
+}
+
+#[derive(Debug, Deserialize)]
 pub(crate) struct AggregateArgs {
     pub(crate) model: String,
     #[serde(default = "empty_array")]
@@ -402,6 +414,26 @@ mod tests {
         .unwrap();
         assert_eq!(delete.idempotency_key, None);
         assert_eq!(delete.approval_id, None);
+    }
+
+    #[test]
+    fn approval_decision_arguments_require_an_id() {
+        let args: ApprovalDecisionArgs = serde_json::from_value(json!({
+            "approval_id": "00000000-0000-0000-0000-000000000000"
+        }))
+        .unwrap();
+        assert_eq!(args.approval_id, "00000000-0000-0000-0000-000000000000");
+        assert!(serde_json::from_value::<ApprovalDecisionArgs>(json!({})).is_err());
+    }
+
+    #[test]
+    fn approval_list_arguments_validate_state_names() {
+        let pending: ListApprovalsArgs =
+            serde_json::from_value(json!({"state": "pending"})).unwrap();
+        assert_eq!(pending.state, Some(ApprovalState::Pending));
+        let all: ListApprovalsArgs = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(all.state, None);
+        assert!(serde_json::from_value::<ListApprovalsArgs>(json!({"state": "unknown"})).is_err());
     }
 
     #[test]

@@ -1,3 +1,4 @@
+pub(crate) mod approvals;
 pub(crate) mod arguments;
 pub(crate) mod catalog;
 mod context;

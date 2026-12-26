@@ -1495,11 +1495,14 @@ pub(crate) async fn execute_tool_with_policy(
                 Err(error) => ToolExecutionResult::Failure(error),
             }
         }
-        ToolName::ListInstances | ToolName::ListWorkflows | ToolName::ListBusinessReports => {
-            ToolExecutionResult::Failure(AppError::internal(
-                "local tool must be handled before the Odoo client is resolved",
-            ))
-        }
+        ToolName::ListInstances
+        | ToolName::ListWorkflows
+        | ToolName::ListBusinessReports
+        | ToolName::ListApprovals
+        | ToolName::Approve
+        | ToolName::Reject => ToolExecutionResult::Failure(AppError::internal(
+            "local tool must be handled before the Odoo client is resolved",
+        )),
     }
 }
 use crate::error::AppError;

@@ -68,11 +68,14 @@ pub(crate) enum ToolName {
     ListBusinessReports,
     BusinessReport,
     PlanQuery,
+    ListApprovals,
+    Approve,
+    Reject,
 }
 
 impl ToolName {
     #[cfg(test)]
-    pub(crate) const ALL: [Self; 36] = [
+    pub(crate) const ALL: [Self; 39] = [
         Self::SearchRead,
         Self::SearchCount,
         Self::ReadGroup,
@@ -109,6 +112,9 @@ impl ToolName {
         Self::ListBusinessReports,
         Self::BusinessReport,
         Self::PlanQuery,
+        Self::ListApprovals,
+        Self::Approve,
+        Self::Reject,
     ];
 
     pub(crate) const fn as_str(self) -> &'static str {
@@ -149,6 +155,9 @@ impl ToolName {
             Self::ListBusinessReports => "odoo-list-business-reports",
             Self::BusinessReport => "odoo-business-report",
             Self::PlanQuery => "odoo-plan-query",
+            Self::ListApprovals => "odoo-list-approvals",
+            Self::Approve => "odoo-approve",
+            Self::Reject => "odoo-reject",
         }
     }
 
@@ -186,6 +195,7 @@ impl ToolName {
             Self::ListBusinessReports => Capability::Read,
             Self::BusinessReport => Capability::Read,
             Self::PlanQuery => Capability::Read,
+            Self::ListApprovals | Self::Approve | Self::Reject => Capability::Approve,
         }
     }
 
@@ -201,13 +211,21 @@ impl ToolName {
                 | Self::ListBusinessReports
                 | Self::BusinessReport
                 | Self::PlanQuery
+                | Self::ListApprovals
+                | Self::Approve
+                | Self::Reject
         )
     }
 
     pub(crate) const fn requires_client(self) -> bool {
         !matches!(
             self,
-            Self::ListInstances | Self::ListWorkflows | Self::ListBusinessReports
+            Self::ListInstances
+                | Self::ListWorkflows
+                | Self::ListBusinessReports
+                | Self::ListApprovals
+                | Self::Approve
+                | Self::Reject
         )
     }
 }
@@ -253,6 +271,9 @@ impl TryFrom<&str> for ToolName {
             "odoo-list-business-reports" => Ok(Self::ListBusinessReports),
             "odoo-business-report" => Ok(Self::BusinessReport),
             "odoo-plan-query" => Ok(Self::PlanQuery),
+            "odoo-list-approvals" => Ok(Self::ListApprovals),
+            "odoo-approve" => Ok(Self::Approve),
+            "odoo-reject" => Ok(Self::Reject),
             _ => Err(()),
         }
     }
@@ -802,6 +823,43 @@ pub(crate) fn tool_definitions() -> Value {
                 "properties": {},
                 "required": []
             }
+        },
+        {
+            "name": "odoo-list-approvals",
+            "description": "List approval requests owned by the current actor, optionally filtered by state.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "state": {
+                        "type": "string",
+                        "enum": ["pending", "approved", "rejected", "expired", "consumed"],
+                        "description": "Optional approval state filter"
+                    }
+                },
+                "required": []
+            }
+        },
+        {
+            "name": "odoo-approve",
+            "description": "Approve a pending high-risk mutation request owned by the current actor. Requires the approve capability.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "approval_id": { "type": "string", "description": "Approval ID from an approval_required result" }
+                },
+                "required": ["approval_id"]
+            }
+        },
+        {
+            "name": "odoo-reject",
+            "description": "Reject a pending high-risk mutation request owned by the current actor. Requires the approve capability.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "approval_id": { "type": "string", "description": "Approval ID from an approval_required result" }
+                },
+                "required": ["approval_id"]
+            }
         }
     ]);
 
@@ -851,6 +909,9 @@ mod tests {
         assert_eq!(ToolName::Copy.capability(), Capability::Create);
         assert_eq!(ToolName::Update.capability(), Capability::Update);
         assert_eq!(ToolName::Delete.capability(), Capability::Delete);
+        assert_eq!(ToolName::ListApprovals.capability(), Capability::Approve);
+        assert_eq!(ToolName::Approve.capability(), Capability::Approve);
+        assert_eq!(ToolName::Reject.capability(), Capability::Approve);
     }
 
     #[test]
@@ -931,6 +992,34 @@ mod tests {
                 tool_name.as_str()
             );
         }
+    }
+
+    #[test]
+    fn approval_tools_require_approval_ids_and_filter_state() {
+        let definitions = tool_definitions();
+        for tool_name in [ToolName::Approve, ToolName::Reject] {
+            let definition = definitions
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|definition| definition["name"] == tool_name.as_str())
+                .unwrap();
+            assert_eq!(
+                definition["inputSchema"]["required"],
+                json!(["approval_id"])
+            );
+            assert!(!tool_name.requires_client());
+            assert!(!tool_name.requires_model());
+        }
+        let list = definitions
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|definition| definition["name"] == ToolName::ListApprovals.as_str())
+            .unwrap();
+        assert!(list["inputSchema"]["properties"]["state"]["enum"].is_array());
+        assert!(!ToolName::ListApprovals.requires_client());
+        assert!(!ToolName::ListApprovals.requires_model());
     }
 
     #[test]
