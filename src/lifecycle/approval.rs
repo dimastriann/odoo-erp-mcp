@@ -1,6 +1,7 @@
 #![allow(dead_code)] // Approval persistence is integrated incrementally through Section 4.4.
 
 use crate::audit::{self, AuditEvent, AuditEventKind, AuditOutcome};
+#[cfg(not(test))]
 use crate::config::Config;
 use crate::context::RequestContext;
 use crate::error::AppError;
@@ -96,7 +97,9 @@ impl ApprovalRequest {
     }
 
     pub(crate) fn expire_if_due(&mut self, now: i64) -> bool {
-        if self.state == ApprovalState::Pending && self.is_expired(now) {
+        if matches!(self.state, ApprovalState::Pending | ApprovalState::Approved)
+            && self.is_expired(now)
+        {
             self.state = ApprovalState::Expired;
             true
         } else {
@@ -239,7 +242,17 @@ fn default_tenant() -> String {
 }
 
 fn approval_storage_path() -> PathBuf {
-    Config::get_path().with_file_name("approvals.json")
+    #[cfg(test)]
+    {
+        std::env::temp_dir().join(format!(
+            "odoo-erp-mcp-test-approvals-{}.json",
+            std::process::id()
+        ))
+    }
+    #[cfg(not(test))]
+    {
+        Config::get_path().with_file_name("approvals.json")
+    }
 }
 
 fn global_approval_storage() -> &'static Mutex<LocalApprovalStorage> {
@@ -262,13 +275,12 @@ fn global_approval_storage() -> &'static Mutex<LocalApprovalStorage> {
     })
 }
 
-fn same_pending_request(
+fn same_stable_target(
     request: &ApprovalRequest,
     operation: &Operation,
     context: &RequestContext,
 ) -> bool {
-    request.state == ApprovalState::Pending
-        && request.payload_hash == operation.payload_hash.to_string()
+    request.payload_hash == operation.payload_hash.to_string()
         && request.operation_kind == operation.kind
         && request.operation_class == operation.class
         && request.model == operation.model
@@ -277,8 +289,20 @@ fn same_pending_request(
         && request.tenant == context.tenant_or_default()
 }
 
-/// Returns an existing pending approval for the same stable operation target or
-/// creates a new one. Duplicate retries therefore reuse the same approval.
+fn same_pending_request(
+    request: &ApprovalRequest,
+    operation: &Operation,
+    context: &RequestContext,
+    now: i64,
+) -> bool {
+    request.state == ApprovalState::Pending
+        && !request.is_expired(now)
+        && same_stable_target(request, operation, context)
+}
+
+/// Returns an existing pending or already-approved request for the same stable
+/// operation target or creates a new pending one. An approved request is
+/// returned instead of minting a duplicate approval.
 pub(crate) fn request_approval(
     operation: &Operation,
     context: &RequestContext,
@@ -289,12 +313,19 @@ pub(crate) fn request_approval(
     let mut storage = global_approval_storage()
         .lock()
         .map_err(|_| AppError::internal("Approval storage lock is poisoned"))?;
-    let existing = storage
-        .list()?
-        .into_iter()
-        .find(|request| same_pending_request(request, operation, context));
-    if let Some(request) = existing {
-        return Ok(request);
+    let requests = storage.list()?;
+    for mut request in requests {
+        if request.expire_if_due(now) {
+            storage.update(request.clone())?;
+            continue;
+        }
+        if matches!(
+            request.state,
+            ApprovalState::Pending | ApprovalState::Approved
+        ) && same_stable_target(&request, operation, context)
+        {
+            return Ok(request);
+        }
     }
     let request = ApprovalRequest::for_operation(operation, context, now, ttl_seconds)?;
     storage.insert(request.clone())?;
@@ -307,6 +338,41 @@ pub(crate) fn request_approval(
     }
     let _ = audit::record(event);
     Ok(request)
+}
+
+/// Consumes an already-approved request that matches the stable operation
+/// target. This lets an identical retry proceed after human approval even if
+/// the client does not echo `approval_id`, while preserving single-use and
+/// payload binding.
+pub(crate) fn consume_matching_approved(
+    operation: &Operation,
+    context: &RequestContext,
+) -> Result<Option<ApprovalRequest>, AppError> {
+    let now = now_seconds();
+    let mut storage = global_approval_storage()
+        .lock()
+        .map_err(|_| AppError::internal("Approval storage lock is poisoned"))?;
+    let requests = storage.list()?;
+    let mut candidate = None;
+    for mut request in requests {
+        if request.expire_if_due(now) {
+            storage.update(request.clone())?;
+            continue;
+        }
+        if request.state == ApprovalState::Approved
+            && same_stable_target(&request, operation, context)
+        {
+            candidate = Some(request);
+            break;
+        }
+    }
+    let Some(mut request) = candidate else {
+        return Ok(None);
+    };
+    request.ensure_matches_for_retry(operation, context)?;
+    request.consume()?;
+    storage.update(request.clone())?;
+    Ok(Some(request))
 }
 
 /// Lists approvals and expires pending requests whose deadline has passed.
@@ -589,13 +655,94 @@ mod tests {
             OperationPayload::new(json!({"ids": [1], "vals": {"name": "B"}})).unwrap(),
         );
 
-        assert!(same_pending_request(&request, &retry, &owner));
-        assert!(!same_pending_request(&request, &different_payload, &owner));
+        assert!(same_pending_request(&request, &retry, &owner, 100));
+        assert!(!same_pending_request(
+            &request,
+            &different_payload,
+            &owner,
+            100
+        ));
         assert!(!same_pending_request(
             &request,
             &retry,
-            &context(Some("u2"), "prod")
+            &context(Some("u2"), "prod"),
+            100
         ));
+        assert!(!same_pending_request(&request, &retry, &owner, 160));
+    }
+
+    #[test]
+    fn approved_requests_expire_at_the_deadline() {
+        let mut request =
+            ApprovalRequest::for_operation(&operation(), &context(None, "prod"), 100, 60).unwrap();
+        assert!(!request.expire_if_due(159));
+        request.approve().unwrap();
+        assert!(request.expire_if_due(160));
+        assert_eq!(request.state, ApprovalState::Expired);
+        assert!(request.consume().is_err());
+    }
+
+    #[test]
+    fn request_approval_reuses_an_existing_approved_request() {
+        let marker = Uuid::new_v4().to_string();
+        let op = Operation::new(
+            OperationKind::Update,
+            "res.partner",
+            OperationPayload::new(json!({"ids": [991], "vals": {"name": marker}})).unwrap(),
+        );
+        let owner = context(Some(&format!("reuse-owner-{marker}")), "prod");
+        let now = now_seconds();
+        let first = request_approval(&op, &owner, None, 60, now).unwrap();
+        approve_approval(first.id).unwrap();
+
+        let second = request_approval(&op, &owner, None, 60, now + 1).unwrap();
+
+        assert_eq!(second.id, first.id);
+        assert_eq!(second.state, ApprovalState::Approved);
+        let matching = list_approvals()
+            .unwrap()
+            .into_iter()
+            .filter(|request| request.id == first.id)
+            .count();
+        assert_eq!(matching, 1);
+    }
+
+    #[test]
+    fn matching_approved_requests_are_consumed_once() {
+        let marker = Uuid::new_v4().to_string();
+        let op = Operation::new(
+            OperationKind::Update,
+            "res.partner",
+            OperationPayload::new(json!({"ids": [992], "vals": {"name": marker}})).unwrap(),
+        );
+        let owner = context(Some(&format!("consume-owner-{marker}")), "prod");
+        let pending = request_approval(&op, &owner, None, 60, now_seconds()).unwrap();
+        approve_approval(pending.id).unwrap();
+
+        let retry = Operation::new(
+            OperationKind::Update,
+            "res.partner",
+            OperationPayload::new(json!({"ids": [992], "vals": {"name": marker}})).unwrap(),
+        );
+        let consumed = consume_matching_approved(&retry, &owner).unwrap().unwrap();
+        assert_eq!(consumed.state, ApprovalState::Consumed);
+        assert!(consume_matching_approved(&retry, &owner).unwrap().is_none());
+    }
+
+    #[test]
+    fn matching_approved_requests_do_not_cross_actors() {
+        let marker = Uuid::new_v4().to_string();
+        let op = Operation::new(
+            OperationKind::Update,
+            "res.partner",
+            OperationPayload::new(json!({"ids": [993], "vals": {"name": marker}})).unwrap(),
+        );
+        let owner = context(Some(&format!("cross-owner-{marker}")), "prod");
+        let pending = request_approval(&op, &owner, None, 60, now_seconds()).unwrap();
+        approve_approval(pending.id).unwrap();
+
+        let other = context(Some(&format!("cross-other-{marker}")), "prod");
+        assert!(consume_matching_approved(&op, &other).unwrap().is_none());
     }
 
     #[test]

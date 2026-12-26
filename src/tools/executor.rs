@@ -2,7 +2,7 @@ use crate::analytics;
 use crate::audit::{self, AuditEvent, AuditEventKind, AuditOutcome};
 use crate::context::RequestContext;
 use crate::domain::{DomainLimits, validate_domain_security};
-use crate::lifecycle::approval::{self, ApprovalId};
+use crate::lifecycle::approval::{self, ApprovalId, ApprovalState};
 use crate::lifecycle::idempotency::{
     IdempotencyKey, IdempotencyRecord, IdempotencyState, IdempotencyStorage,
     InMemoryIdempotencyStorage,
@@ -171,6 +171,11 @@ fn authorize_mutation(
     }
     let assessment = RiskEvaluator::default().assess(operation);
     if assessment.level >= crate::risk::RiskLevel::High {
+        match approval::consume_matching_approved(operation, context) {
+            Ok(Some(_)) => return Ok(()),
+            Ok(None) => {}
+            Err(error) => return Err(ToolExecutionResult::Failure(error)),
+        }
         let ttl = i64::try_from(approval_ttl_secs).unwrap_or(i64::MAX);
         let request = approval::request_approval(
             operation,
@@ -180,10 +185,17 @@ fn authorize_mutation(
             now_seconds(),
         )
         .map_err(ToolExecutionResult::Failure)?;
+        let instructions = if request.state == ApprovalState::Approved {
+            "Approval already granted. Retry the same tool call with identical arguments and approval_id from retry_with."
+        } else {
+            "Human approval is required. Approve this request in the approval inbox or with odoo-approve, then retry the same tool call with identical arguments and approval_id from retry_with. Do not change arguments or create a new request."
+        };
         return Err(ToolExecutionResult::ApprovalRequired(json!({
             "status": "approval_required",
             "approval": request,
-            "retry_with": {"approval_id": request.id.to_string()}
+            "risk": assessment,
+            "retry_with": {"approval_id": request.id.to_string()},
+            "instructions": instructions
         })));
     }
     Ok(())
@@ -2359,6 +2371,81 @@ mod tests {
             replay,
             ToolExecutionResult::Failure(AppError::Authorization { .. })
         ));
+    }
+
+    #[tokio::test]
+    async fn high_risk_update_resumes_after_approval_without_repeating_approval_id() {
+        use crate::lifecycle::approval::{ApprovalId, ApprovalState, approve_approval};
+
+        let ids = (50_000_i64..50_100).collect::<Vec<_>>();
+        let records = ids
+            .iter()
+            .map(|id| json!({"id": id, "name": "Updated"}))
+            .collect::<Vec<_>>();
+        let server = MockOdooServer::start_with_responses(vec![
+            authentication_success(7),
+            json_rpc_success(json!({"name": {"readonly": false}})),
+            json_rpc_success(json!(true)),
+            json_rpc_success(Value::Array(records)),
+        ])
+        .await;
+        let client = OdooClient::new(
+            server.base_url().to_string(),
+            "test-db".to_string(),
+            "admin".to_string(),
+            "secret".to_string(),
+        )
+        .await
+        .unwrap();
+        let arguments = json!({
+            "model": "res.partner",
+            "ids": ids,
+            "vals": {"name": "Updated"}
+        });
+
+        let pending = execute_tool(
+            ToolName::Update,
+            arguments.clone(),
+            &RequestContext::new(),
+            &client,
+            TEST_QUERY_LIMITS,
+            900,
+        )
+        .await;
+        let ToolExecutionResult::ApprovalRequired(value) = pending else {
+            panic!("bulk update must require approval");
+        };
+        assert_eq!(value["status"], "approval_required");
+        assert_eq!(value["risk"]["level"], "high");
+        assert!(
+            value["instructions"]
+                .as_str()
+                .unwrap()
+                .contains("approval_id")
+        );
+        let approval_id = value["approval"]["id"].as_str().unwrap().to_string();
+        approve_approval(ApprovalId::try_parse(&approval_id).unwrap()).unwrap();
+
+        let result = execute_tool(
+            ToolName::Update,
+            arguments,
+            &RequestContext::new(),
+            &client,
+            TEST_QUERY_LIMITS,
+            900,
+        )
+        .await;
+
+        assert!(matches!(result, ToolExecutionResult::Success(value) if value == json!(true)));
+        let requests = server.requests().await;
+        assert_eq!(requests.len(), 4);
+        assert_eq!(requests[2]["params"]["args"][4], "write");
+        let decided = approval::list_approvals()
+            .unwrap()
+            .into_iter()
+            .find(|request| request.id.to_string() == approval_id)
+            .unwrap();
+        assert_eq!(decided.state, ApprovalState::Consumed);
     }
 
     #[tokio::test]

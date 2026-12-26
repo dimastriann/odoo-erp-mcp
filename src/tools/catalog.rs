@@ -318,7 +318,8 @@ pub(crate) fn tool_definitions() -> Value {
                     "instance": { "type": "string", "description": "Target Odoo instance ID or Name (optional, defaults to active instance)" },
                     "model": { "type": "string", "description": "The Odoo model name" },
                     "vals": { "type": "object", "description": "Dictionary of fields to set" },
-                    "idempotency_key": { "type": "string", "minLength": 1, "maxLength": 256, "description": "Client key used to safely retry this mutation" }
+                    "idempotency_key": { "type": "string", "minLength": 1, "maxLength": 256, "description": "Client key used to safely retry this mutation" },
+                    "approval_id": { "type": "string", "description": "Approval ID from a prior approval_required response" }
                 },
                 "required": ["model", "vals"]
             }
@@ -333,7 +334,8 @@ pub(crate) fn tool_definitions() -> Value {
                     "model": { "type": "string" },
                     "id": { "type": "integer" },
                     "vals": { "type": "object", "description": "Fields to override in the copy" },
-                    "idempotency_key": { "type": "string", "minLength": 1, "maxLength": 256, "description": "Client key used to safely retry this mutation" }
+                    "idempotency_key": { "type": "string", "minLength": 1, "maxLength": 256, "description": "Client key used to safely retry this mutation" },
+                    "approval_id": { "type": "string", "description": "Approval ID from a prior approval_required response" }
                 },
                 "required": ["model", "id", "vals"]
             }
@@ -348,7 +350,8 @@ pub(crate) fn tool_definitions() -> Value {
                     "model": { "type": "string", "description": "The Odoo model name" },
                     "ids": { "type": "array", "items": { "type": "integer" }, "description": "List of record IDs to update" },
                     "vals": { "type": "object", "description": "Dictionary of fields to update" },
-                    "idempotency_key": { "type": "string", "minLength": 1, "maxLength": 256, "description": "Client key used to safely retry this mutation" }
+                    "idempotency_key": { "type": "string", "minLength": 1, "maxLength": 256, "description": "Client key used to safely retry this mutation" },
+                    "approval_id": { "type": "string", "description": "Approval ID from a prior approval_required response" }
                 },
                 "required": ["model", "ids", "vals"]
             }
@@ -362,7 +365,8 @@ pub(crate) fn tool_definitions() -> Value {
                     "instance": { "type": "string", "description": "Target Odoo instance ID or Name (optional, defaults to active instance)" },
                     "model": { "type": "string" },
                     "ids": { "type": "array", "items": { "type": "integer" } },
-                    "idempotency_key": { "type": "string", "minLength": 1, "maxLength": 256, "description": "Client key used to safely retry this mutation" }
+                    "idempotency_key": { "type": "string", "minLength": 1, "maxLength": 256, "description": "Client key used to safely retry this mutation" },
+                    "approval_id": { "type": "string", "description": "Approval ID from a prior approval_required response" }
                 },
                 "required": ["model", "ids"]
             }
@@ -890,6 +894,64 @@ mod tests {
             assert_eq!(properties["limit"]["minimum"], 1);
             assert_eq!(properties["limit"]["default"], 100);
             assert_eq!(properties["include_total"]["default"], false);
+        }
+    }
+
+    #[test]
+    fn mutating_tools_advertise_retry_and_approval_fields() {
+        let definitions = tool_definitions();
+        let mutating = [
+            ToolName::Create,
+            ToolName::Copy,
+            ToolName::Update,
+            ToolName::Delete,
+            ToolName::CreateBatch,
+            ToolName::UpdateBatch,
+            ToolName::DeleteBatch,
+            ToolName::Workflow,
+        ];
+
+        for tool_name in mutating {
+            let definition = definitions
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|definition| definition["name"] == tool_name.as_str())
+                .unwrap();
+            let properties = &definition["inputSchema"]["properties"];
+
+            assert!(
+                properties["approval_id"]["type"] == "string",
+                "{} must advertise approval_id",
+                tool_name.as_str()
+            );
+            assert!(
+                properties["idempotency_key"]["type"] == "string",
+                "{} must advertise idempotency_key",
+                tool_name.as_str()
+            );
+        }
+    }
+
+    #[test]
+    fn approval_ids_are_optional_in_mutation_schemas() {
+        let definitions = tool_definitions();
+
+        for tool_name in [
+            ToolName::Create,
+            ToolName::Copy,
+            ToolName::Update,
+            ToolName::Delete,
+        ] {
+            let definition = definitions
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|definition| definition["name"] == tool_name.as_str())
+                .unwrap();
+            let required = definition["inputSchema"]["required"].as_array().unwrap();
+
+            assert!(!required.iter().any(|field| field == "approval_id"));
         }
     }
 }
