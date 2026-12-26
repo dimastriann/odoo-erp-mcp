@@ -68,6 +68,19 @@
       "query_limits": {
         "max_query_limit": 250,
         "max_response_records": 250
+      },
+      "approval_policy": {
+        "mode": "required",
+        "min_risk": "high"
+      },
+      "risk_policy": {
+        "models": {},
+        "fields": {},
+        "bulk": {
+          "medium": 10,
+          "high": 100,
+          "critical": 1000
+        }
       }
     }
   ],

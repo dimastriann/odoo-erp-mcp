@@ -8,7 +8,7 @@ use crate::mcp::McpRuntime;
 use crate::observability;
 use crate::odoo::ClientManager;
 use crate::tools::catalog::{ToolName, tool_definitions};
-use crate::tools::executor::execute_tool;
+use crate::tools::executor::{MutationPolicy, execute_tool_with_policy};
 use crate::tools::protection::QueryLimits;
 use crate::tools::result::ToolExecutionResult;
 use serde_json::{Value, json};
@@ -464,13 +464,17 @@ async fn handle_request_with_identity(
                         "model": model
                     })),
             );
-            let result = execute_tool(
+            let result = execute_tool_with_policy(
                 tool_name,
                 arguments,
                 &request_context,
                 &odoo_client,
                 query_limits,
                 approval_ttl_secs,
+                MutationPolicy {
+                    approval: &instance_obj.approval_policy,
+                    risk: &instance_obj.risk_policy,
+                },
             )
             .await;
             let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);

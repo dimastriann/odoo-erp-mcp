@@ -288,6 +288,8 @@ pub(crate) fn multi_instance_config() -> Arc<RwLock<Config>> {
                 allowed_tools: None,
                 permissions: None,
                 query_limits: None,
+                approval_policy: crate::lifecycle::approval::ApprovalPolicy::default(),
+                risk_policy: crate::risk::RiskPolicy::default(),
                 tenant_id: None,
             },
             OdooInstance {
@@ -306,6 +308,8 @@ pub(crate) fn multi_instance_config() -> Arc<RwLock<Config>> {
                 allowed_tools: None,
                 permissions: None,
                 query_limits: None,
+                approval_policy: crate::lifecycle::approval::ApprovalPolicy::default(),
+                risk_policy: crate::risk::RiskPolicy::default(),
                 tenant_id: None,
             },
         ],

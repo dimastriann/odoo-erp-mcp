@@ -2,7 +2,7 @@ use crate::analytics;
 use crate::audit::{self, AuditEvent, AuditEventKind, AuditOutcome};
 use crate::context::RequestContext;
 use crate::domain::{DomainLimits, validate_domain_security};
-use crate::lifecycle::approval::{self, ApprovalId, ApprovalState};
+use crate::lifecycle::approval::{self, ApprovalId, ApprovalPolicy, ApprovalState};
 use crate::lifecycle::idempotency::{
     IdempotencyKey, IdempotencyRecord, IdempotencyState, IdempotencyStorage,
     InMemoryIdempotencyStorage,
@@ -15,7 +15,7 @@ use crate::lifecycle::verification::{self, VerificationStatus};
 use crate::metadata;
 use crate::odoo::OdooClient;
 use crate::planner;
-use crate::risk::RiskEvaluator;
+use crate::risk::{RiskEvaluator, RiskPolicy};
 use crate::tools::arguments::{
     AggregateArgs, BusinessReportArgs, CheckAccessArgs, CopyArgs, CreateArgs, CreateBatchArgs,
     DeleteArgs, DeleteBatchArgs, EnumValuesArgs, GetViewsArgs, ListModelsArgs, ListReportsArgs,
@@ -35,6 +35,12 @@ use crate::workflows;
 use serde_json::{Map, Value, json};
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+#[derive(Clone, Copy)]
+pub(crate) struct MutationPolicy<'a> {
+    pub(crate) approval: &'a ApprovalPolicy,
+    pub(crate) risk: &'a RiskPolicy,
+}
 
 fn validate_idempotency_key(key: Option<&str>) -> Result<(), String> {
     key.map(IdempotencyKey::new)
@@ -171,6 +177,7 @@ fn authorize_mutation(
     context: &RequestContext,
     approval_id: Option<String>,
     approval_ttl_secs: u64,
+    policy: MutationPolicy<'_>,
 ) -> Result<(), ToolExecutionResult> {
     if let Some(approval_id) = approval_id {
         let approval_id =
@@ -179,36 +186,50 @@ fn authorize_mutation(
             .map_err(ToolExecutionResult::Failure)?;
         return Ok(());
     }
-    let assessment = RiskEvaluator::default().assess(operation);
-    if assessment.level >= crate::risk::RiskLevel::High {
-        match approval::consume_matching_approved(operation, context) {
-            Ok(Some(_)) => return Ok(()),
-            Ok(None) => {}
-            Err(error) => return Err(ToolExecutionResult::Failure(error)),
-        }
-        let ttl = i64::try_from(approval_ttl_secs).unwrap_or(i64::MAX);
-        let request = approval::request_approval(
-            operation,
-            context,
-            Some(assessment.level),
-            ttl,
-            now_seconds(),
-        )
-        .map_err(ToolExecutionResult::Failure)?;
-        let instructions = if request.state == ApprovalState::Approved {
-            "Approval already granted. Retry the same tool call with identical arguments and approval_id from retry_with."
-        } else {
-            "Human approval is required. Approve this request in the approval inbox or with odoo-approve, then retry the same tool call with identical arguments and approval_id from retry_with. Do not change arguments or create a new request."
-        };
-        return Err(ToolExecutionResult::ApprovalRequired(json!({
-            "status": "approval_required",
-            "approval": request,
-            "risk": assessment,
-            "retry_with": {"approval_id": request.id.to_string()},
-            "instructions": instructions
-        })));
+    let assessment = RiskEvaluator::new(policy.risk.clone()).assess(operation);
+    if policy.approval.bypasses_default_gate(assessment.level) {
+        let _ = audit::record(
+            AuditEvent::new(AuditEventKind::ApprovalBypassed, AuditOutcome::Allowed)
+                .with_context(context)
+                .with_operation(operation)
+                .with_risk(assessment.level)
+                .with_details(json!({
+                    "mode": "disabled",
+                    "min_risk": policy.approval.min_risk,
+                    "reason": assessment.reason
+                })),
+        );
+        return Ok(());
     }
-    Ok(())
+    if !policy.approval.requires_approval(assessment.level) {
+        return Ok(());
+    }
+    match approval::consume_matching_approved(operation, context) {
+        Ok(Some(_)) => return Ok(()),
+        Ok(None) => {}
+        Err(error) => return Err(ToolExecutionResult::Failure(error)),
+    }
+    let ttl = i64::try_from(approval_ttl_secs).unwrap_or(i64::MAX);
+    let request = approval::request_approval(
+        operation,
+        context,
+        Some(assessment.level),
+        ttl,
+        now_seconds(),
+    )
+    .map_err(ToolExecutionResult::Failure)?;
+    let instructions = if request.state == ApprovalState::Approved {
+        "Approval already granted. Retry the same tool call with identical arguments and approval_id from retry_with."
+    } else {
+        "Human approval is required. Approve this request in the approval inbox or with odoo-approve, then retry the same tool call with identical arguments and approval_id from retry_with. Do not change arguments or create a new request."
+    };
+    Err(ToolExecutionResult::ApprovalRequired(json!({
+        "status": "approval_required",
+        "approval": request,
+        "risk": assessment,
+        "retry_with": {"approval_id": request.id.to_string()},
+        "instructions": instructions
+    })))
 }
 
 async fn execute_mutation(
@@ -218,8 +239,11 @@ async fn execute_mutation(
     key: Option<String>,
     approval_id: Option<String>,
     approval_ttl_secs: u64,
+    policy: MutationPolicy<'_>,
 ) -> ToolExecutionResult {
-    if let Err(result) = authorize_mutation(operation, context, approval_id, approval_ttl_secs) {
+    if let Err(result) =
+        authorize_mutation(operation, context, approval_id, approval_ttl_secs, policy)
+    {
         return result;
     }
     ToolExecutionResult::from_app_error(execute_idempotent(odoo, operation, context, key).await)
@@ -272,6 +296,7 @@ async fn execute_create_batch(
     context: &RequestContext,
     limits: QueryLimits,
     approval_ttl_secs: u64,
+    policy: MutationPolicy<'_>,
 ) -> ToolExecutionResult {
     if args.vals_list.is_empty() {
         return ToolExecutionResult::Failure(AppError::input_validation(
@@ -293,6 +318,7 @@ async fn execute_create_batch(
         context,
         args.approval_id,
         approval_ttl_secs,
+        policy,
     ) {
         return result;
     }
@@ -322,6 +348,7 @@ async fn execute_update_batch(
     context: &RequestContext,
     limits: QueryLimits,
     approval_ttl_secs: u64,
+    policy: MutationPolicy<'_>,
 ) -> ToolExecutionResult {
     if args.records.is_empty() {
         return ToolExecutionResult::Failure(AppError::input_validation(
@@ -353,6 +380,7 @@ async fn execute_update_batch(
         context,
         args.approval_id,
         approval_ttl_secs,
+        policy,
     ) {
         return result;
     }
@@ -382,6 +410,7 @@ async fn execute_delete_batch(
     context: &RequestContext,
     limits: QueryLimits,
     approval_ttl_secs: u64,
+    policy: MutationPolicy<'_>,
 ) -> ToolExecutionResult {
     if args.ids.is_empty() {
         return ToolExecutionResult::Failure(AppError::input_validation(
@@ -403,6 +432,7 @@ async fn execute_delete_batch(
         context,
         args.approval_id,
         approval_ttl_secs,
+        policy,
     ) {
         return result;
     }
@@ -499,6 +529,7 @@ fn validate_query_domain(domain: &Value, limits: QueryLimits) -> Result<(), Stri
     )
 }
 
+#[cfg(test)]
 pub(crate) async fn execute_tool(
     name: ToolName,
     arguments: Value,
@@ -506,6 +537,32 @@ pub(crate) async fn execute_tool(
     odoo: &OdooClient,
     limits: QueryLimits,
     approval_ttl_secs: u64,
+) -> ToolExecutionResult {
+    let approval_policy = ApprovalPolicy::default();
+    let risk_policy = RiskPolicy::default();
+    execute_tool_with_policy(
+        name,
+        arguments,
+        context,
+        odoo,
+        limits,
+        approval_ttl_secs,
+        MutationPolicy {
+            approval: &approval_policy,
+            risk: &risk_policy,
+        },
+    )
+    .await
+}
+
+pub(crate) async fn execute_tool_with_policy(
+    name: ToolName,
+    arguments: Value,
+    context: &RequestContext,
+    odoo: &OdooClient,
+    limits: QueryLimits,
+    approval_ttl_secs: u64,
+    policy: MutationPolicy<'_>,
 ) -> ToolExecutionResult {
     let model = arguments
         .get("model")
@@ -658,6 +715,7 @@ pub(crate) async fn execute_tool(
                 args.idempotency_key,
                 args.approval_id,
                 approval_ttl_secs,
+                policy,
             )
             .await
         }
@@ -682,6 +740,7 @@ pub(crate) async fn execute_tool(
                 args.idempotency_key,
                 args.approval_id,
                 approval_ttl_secs,
+                policy,
             )
             .await
         }
@@ -706,6 +765,7 @@ pub(crate) async fn execute_tool(
                 args.idempotency_key,
                 args.approval_id,
                 approval_ttl_secs,
+                policy,
             )
             .await
         }
@@ -727,6 +787,7 @@ pub(crate) async fn execute_tool(
                 args.idempotency_key,
                 args.approval_id,
                 approval_ttl_secs,
+                policy,
             )
             .await
         }
@@ -990,7 +1051,7 @@ pub(crate) async fn execute_tool(
                     return ToolExecutionResult::invalid_arguments("create-batch", error);
                 }
             };
-            execute_create_batch(odoo, args, context, limits, approval_ttl_secs).await
+            execute_create_batch(odoo, args, context, limits, approval_ttl_secs, policy).await
         }
         ToolName::UpdateBatch => {
             let args: UpdateBatchArgs = match serde_json::from_value(arguments) {
@@ -999,7 +1060,7 @@ pub(crate) async fn execute_tool(
                     return ToolExecutionResult::invalid_arguments("update-batch", error);
                 }
             };
-            execute_update_batch(odoo, args, context, limits, approval_ttl_secs).await
+            execute_update_batch(odoo, args, context, limits, approval_ttl_secs, policy).await
         }
         ToolName::DeleteBatch => {
             let args: DeleteBatchArgs = match serde_json::from_value(arguments) {
@@ -1008,7 +1069,7 @@ pub(crate) async fn execute_tool(
                     return ToolExecutionResult::invalid_arguments("delete-batch", error);
                 }
             };
-            execute_delete_batch(odoo, args, context, limits, approval_ttl_secs).await
+            execute_delete_batch(odoo, args, context, limits, approval_ttl_secs, policy).await
         }
         ToolName::Preview => {
             let args: PreviewArgs = match serde_json::from_value(arguments) {
@@ -1261,9 +1322,13 @@ pub(crate) async fn execute_tool(
             .expect("workflow payload is an object");
             let operation = Operation::new(OperationKind::Update, args.model.clone(), payload)
                 .classified(OperationClass::Workflow);
-            if let Err(result) =
-                authorize_mutation(&operation, context, args.approval_id, approval_ttl_secs)
-            {
+            if let Err(result) = authorize_mutation(
+                &operation,
+                context,
+                args.approval_id,
+                approval_ttl_secs,
+                policy,
+            ) {
                 return result;
             }
             let ids = args.ids.clone();
@@ -1444,6 +1509,7 @@ mod tests {
     use super::*;
     use crate::test_support::{MockOdooServer, authentication_success, json_rpc_success};
     use serde_json::json;
+    use uuid::Uuid;
 
     const TEST_QUERY_LIMITS: QueryLimits = QueryLimits {
         max_query_limit: 1_000,
@@ -2456,6 +2522,139 @@ mod tests {
             .find(|request| request.id.to_string() == approval_id)
             .unwrap();
         assert_eq!(decided.state, ApprovalState::Consumed);
+    }
+
+    #[tokio::test]
+    async fn disabled_approval_policy_skips_approval_and_audits_bypass() {
+        use crate::context::{ActorIdentity, ClientIdentity, IdentitySource};
+        use crate::lifecycle::approval::{ApprovalMode, ApprovalPolicy};
+
+        let server = MockOdooServer::start_with_responses(vec![
+            authentication_success(7),
+            json_rpc_success(json!(true)),
+            json_rpc_success(json!([])),
+        ])
+        .await;
+        let client = OdooClient::new(
+            server.base_url().to_string(),
+            "test-db".to_string(),
+            "admin".to_string(),
+            "secret".to_string(),
+        )
+        .await
+        .unwrap();
+        let context = RequestContext::identified(
+            ClientIdentity::default(),
+            Default::default(),
+            ActorIdentity::claimed(
+                Some(format!("bypass-actor-{}", Uuid::new_v4())),
+                None,
+                IdentitySource::RequestMetadata,
+            ),
+            "bypass-instance".to_string(),
+        );
+        let approval_policy = ApprovalPolicy {
+            mode: ApprovalMode::Disabled,
+            min_risk: crate::risk::RiskLevel::High,
+        };
+
+        let result = execute_tool_with_policy(
+            ToolName::Delete,
+            json!({"model": "res.partner", "ids": [61_001]}),
+            &context,
+            &client,
+            TEST_QUERY_LIMITS,
+            900,
+            MutationPolicy {
+                approval: &approval_policy,
+                risk: &RiskPolicy::default(),
+            },
+        )
+        .await;
+
+        assert!(matches!(result, ToolExecutionResult::Success(value) if value == json!(true)));
+        assert_eq!(server.requests().await.len(), 3);
+        let bypass = audit::query(1_000)
+            .unwrap()
+            .into_iter()
+            .find(|event| {
+                event.kind == AuditEventKind::ApprovalBypassed
+                    && event.instance.as_deref() == Some("bypass-instance")
+            })
+            .expect("bypassed approval must be audited");
+        assert_eq!(bypass.risk, Some(crate::risk::RiskLevel::High));
+        assert_eq!(bypass.details["mode"], "disabled");
+    }
+
+    #[tokio::test]
+    async fn configured_risk_policy_and_threshold_control_update_gates() {
+        use crate::lifecycle::approval::ApprovalMode;
+
+        let server = MockOdooServer::start(authentication_success(7)).await;
+        let client = OdooClient::new(
+            server.base_url().to_string(),
+            "test-db".to_string(),
+            "admin".to_string(),
+            "secret".to_string(),
+        )
+        .await
+        .unwrap();
+        let marker = Uuid::new_v4().to_string();
+        let risk_policy: RiskPolicy = serde_json::from_value(json!({
+            "models": {"res.partner": "high"}
+        }))
+        .unwrap();
+
+        let gated = execute_tool_with_policy(
+            ToolName::Update,
+            json!({
+                "model": "res.partner",
+                "ids": [61_002],
+                "vals": {"name": format!("risk-{marker}")}
+            }),
+            &RequestContext::new(),
+            &client,
+            TEST_QUERY_LIMITS,
+            900,
+            MutationPolicy {
+                approval: &ApprovalPolicy::default(),
+                risk: &risk_policy,
+            },
+        )
+        .await;
+        let ToolExecutionResult::ApprovalRequired(value) = gated else {
+            panic!("model risk override must require approval");
+        };
+        assert_eq!(value["risk"]["level"], "high");
+        assert_eq!(value["risk"]["source"], "model_override");
+
+        let threshold_policy = ApprovalPolicy {
+            mode: ApprovalMode::Required,
+            min_risk: crate::risk::RiskLevel::Medium,
+        };
+        let gated = execute_tool_with_policy(
+            ToolName::Update,
+            json!({
+                "model": "res.partner",
+                "ids": [61_003],
+                "vals": {"name": format!("threshold-{marker}")}
+            }),
+            &RequestContext::new(),
+            &client,
+            TEST_QUERY_LIMITS,
+            900,
+            MutationPolicy {
+                approval: &threshold_policy,
+                risk: &RiskPolicy::default(),
+            },
+        )
+        .await;
+        let ToolExecutionResult::ApprovalRequired(value) = gated else {
+            panic!("lowered min_risk must require approval for updates");
+        };
+        assert_eq!(value["risk"]["level"], "medium");
+        assert_eq!(value["risk"]["source"], "operation_type");
+        assert_eq!(server.requests().await.len(), 1);
     }
 
     #[tokio::test]

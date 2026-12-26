@@ -7,9 +7,11 @@ use std::str::FromStr;
 use anyhow::Result;
 use uuid::Uuid;
 
+use crate::lifecycle::approval::ApprovalPolicy;
 use crate::policy::{
     Capability, CapabilityPermissions, PolicyDecision, PolicyEvaluation, evaluate_legacy_mode,
 };
+use crate::risk::RiskPolicy;
 use crate::secret::{EnvironmentSecretProvider, SecretProvider, SecretReference, SecretString};
 use crate::tools::catalog::ToolName;
 
@@ -61,6 +63,10 @@ pub struct OdooInstance {
     pub permissions: Option<CapabilityPermissions>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query_limits: Option<QueryProtectionOverrides>,
+    #[serde(default)]
+    pub approval_policy: ApprovalPolicy,
+    #[serde(default)]
+    pub risk_policy: RiskPolicy,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tenant_id: Option<String>,
 }
@@ -1160,6 +1166,60 @@ mod tests {
     }
 
     #[test]
+    fn instance_approval_and_risk_policies_are_configurable() {
+        let defaults: OdooInstance = serde_json::from_value(serde_json::json!({
+            "id": "1",
+            "name": "Odoo",
+            "url": "https://odoo.test",
+            "db": "db",
+            "username": "admin",
+            "active": true
+        }))
+        .unwrap();
+        assert_eq!(defaults.approval_policy, ApprovalPolicy::default());
+        assert_eq!(defaults.risk_policy, RiskPolicy::default());
+
+        let configured: OdooInstance = serde_json::from_value(serde_json::json!({
+            "id": "2",
+            "name": "Odoo",
+            "url": "https://odoo.test",
+            "db": "db",
+            "username": "admin",
+            "active": true,
+            "approval_policy": {"mode": "disabled", "min_risk": "critical"},
+            "risk_policy": {"models": {"account.move": "critical"}}
+        }))
+        .unwrap();
+        assert_eq!(
+            configured.approval_policy.mode,
+            crate::lifecycle::approval::ApprovalMode::Disabled
+        );
+        assert_eq!(
+            configured.approval_policy.min_risk,
+            crate::risk::RiskLevel::Critical
+        );
+        assert_eq!(
+            configured.risk_policy.models.get("account.move"),
+            Some(&crate::risk::RiskLevel::Critical)
+        );
+    }
+
+    #[test]
+    fn approval_modes_reject_unknown_values() {
+        let result = serde_json::from_value::<OdooInstance>(serde_json::json!({
+            "id": "1",
+            "name": "Odoo",
+            "url": "https://odoo.test",
+            "db": "db",
+            "username": "admin",
+            "active": true,
+            "approval_policy": {"mode": "sometimes"}
+        }));
+
+        assert!(result.is_err());
+    }
+
+    #[test]
     fn remote_mcp_defaults_to_disabled_and_validates_bind_address() {
         let settings = GlobalSettings::default();
         assert!(!settings.remote_mcp.enabled);
@@ -1298,6 +1358,8 @@ mod tests {
             allowed_tools: None,
             permissions: None,
             query_limits: None,
+            approval_policy: ApprovalPolicy::default(),
+            risk_policy: RiskPolicy::default(),
             tenant_id: Some("tenant-a".to_string()),
         });
 
@@ -1363,6 +1425,8 @@ mod tests {
                 max_response_records: Some(25),
                 ..QueryProtectionOverrides::default()
             }),
+            approval_policy: ApprovalPolicy::default(),
+            risk_policy: RiskPolicy::default(),
             tenant_id: None,
         };
 
@@ -1390,6 +1454,8 @@ mod tests {
             allowed_tools: None,
             permissions: None,
             query_limits: None,
+            approval_policy: ApprovalPolicy::default(),
+            risk_policy: RiskPolicy::default(),
             tenant_id: None,
         };
 
@@ -1417,6 +1483,8 @@ mod tests {
             allowed_tools: None,
             permissions: None,
             query_limits: None,
+            approval_policy: ApprovalPolicy::default(),
+            risk_policy: RiskPolicy::default(),
             tenant_id: None,
         };
 
@@ -1446,6 +1514,8 @@ mod tests {
             allowed_tools: None,
             permissions: None,
             query_limits: None,
+            approval_policy: ApprovalPolicy::default(),
+            risk_policy: RiskPolicy::default(),
             tenant_id: None,
         };
 

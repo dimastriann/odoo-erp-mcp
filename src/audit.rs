@@ -26,6 +26,7 @@ pub(crate) enum AuditEventKind {
     PreviewGenerated,
     ApprovalRequested,
     ApprovalDecided,
+    ApprovalBypassed,
     ExecutionStarted,
     ExecutionSucceeded,
     ExecutionFailed,

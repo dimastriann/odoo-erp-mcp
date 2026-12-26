@@ -376,6 +376,23 @@ kind, and expire after `global_settings.approval_ttl_secs` (default `900`
 seconds). Approval state is stored in `approvals.json` next to `config.json`;
 the file is excluded from version control.
 
+Each instance can tune its mutation gate with `approval_policy`:
+
+```json
+"approval_policy": { "mode": "required", "min_risk": "high" }
+```
+
+`mode` is `required` (default) or `disabled`. Setting `disabled` skips the
+approval prompt for that instance; every bypass is recorded as an
+`approval_bypassed` audit event, and capability denials still apply.
+`min_risk` (`low`, `medium`, `high`, `critical`) sets the risk threshold that
+requires approval. The matching `risk_policy` configures model, field, and
+bulk-record risk overrides (`models`, `fields`, `bulk`).
+
+An identical retry after human approval consumes the matching approved request
+once, even when the caller omits `approval_id`. Passing the `approval_id` from
+the `approval_required` result is still supported and recommended.
+
 #### Batch mutation semantics
 
 `odoo-create-batch` is all-or-nothing per Odoo create call and verifies every

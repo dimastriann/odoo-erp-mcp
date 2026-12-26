@@ -47,6 +47,40 @@ pub(crate) enum ApprovalState {
     Consumed,
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ApprovalMode {
+    #[default]
+    Required,
+    Disabled,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(default)]
+pub(crate) struct ApprovalPolicy {
+    pub(crate) mode: ApprovalMode,
+    pub(crate) min_risk: RiskLevel,
+}
+
+impl Default for ApprovalPolicy {
+    fn default() -> Self {
+        Self {
+            mode: ApprovalMode::Required,
+            min_risk: RiskLevel::High,
+        }
+    }
+}
+
+impl ApprovalPolicy {
+    pub(crate) fn requires_approval(&self, level: RiskLevel) -> bool {
+        self.mode == ApprovalMode::Required && level >= self.min_risk
+    }
+
+    pub(crate) fn bypasses_default_gate(&self, level: RiskLevel) -> bool {
+        self.mode == ApprovalMode::Disabled && level >= RiskLevel::High
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub(crate) struct ApprovalRequest {
     pub(crate) id: ApprovalId,
@@ -750,6 +784,44 @@ mod tests {
         assert!(
             ApprovalRequest::for_operation(&operation(), &context(None, "prod"), 1, 0).is_err()
         );
+    }
+
+    #[test]
+    fn approval_policy_defaults_to_requiring_high_risk_approval() {
+        let policy = ApprovalPolicy::default();
+        assert_eq!(policy.mode, ApprovalMode::Required);
+        assert_eq!(policy.min_risk, RiskLevel::High);
+        assert!(!policy.requires_approval(RiskLevel::Medium));
+        assert!(policy.requires_approval(RiskLevel::High));
+        assert!(policy.requires_approval(RiskLevel::Critical));
+        assert!(!policy.bypasses_default_gate(RiskLevel::High));
+    }
+
+    #[test]
+    fn approval_policy_can_raise_or_lower_the_threshold() {
+        let critical_only = ApprovalPolicy {
+            mode: ApprovalMode::Required,
+            min_risk: RiskLevel::Critical,
+        };
+        assert!(!critical_only.requires_approval(RiskLevel::High));
+        assert!(critical_only.requires_approval(RiskLevel::Critical));
+
+        let all_updates = ApprovalPolicy {
+            mode: ApprovalMode::Required,
+            min_risk: RiskLevel::Medium,
+        };
+        assert!(all_updates.requires_approval(RiskLevel::Medium));
+    }
+
+    #[test]
+    fn disabled_approval_policy_bypasses_only_the_default_gate() {
+        let policy = ApprovalPolicy {
+            mode: ApprovalMode::Disabled,
+            min_risk: RiskLevel::High,
+        };
+        assert!(!policy.requires_approval(RiskLevel::High));
+        assert!(policy.bypasses_default_gate(RiskLevel::High));
+        assert!(!policy.bypasses_default_gate(RiskLevel::Medium));
     }
 
     #[test]
