@@ -173,6 +173,6 @@ mod tests {
             )
             .is_err()
         );
-        assert!(!find("unknown").is_some());
+        assert!(find("unknown").is_none());
     }
 }
