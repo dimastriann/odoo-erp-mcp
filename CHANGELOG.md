@@ -5,6 +5,59 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.0] - 2026-12-27
+
+### Added
+
+- Per-instance `approval_policy` (`mode`, `min_risk`) and `risk_policy`
+  configuration, with `approval_bypassed` audit events when an instance
+  disables the approval gate.
+- Chat approval tools `odoo-list-approvals`, `odoo-approve`, and `odoo-reject`
+  plus the default-deny `approve` capability.
+- Stdio MCP `elicitation/create` approval prompts for clients advertising the
+  elicitation capability; accepting approves and retries the mutation once,
+  declining rejects it, and cancelling leaves it pending.
+- Approval inbox details showing requester, risk level and reason, record
+  targets, and redacted operation values; legacy approval records remain
+  loadable.
+- SQLite-backed approval storage (`approvals.db`) with one-time automatic
+  migration of legacy `approvals.json` files.
+- Web UI **Test connection** actions in the instance form and beside each saved
+  instance's Enable/Active action.
+- Curated `purchase_order_cancel` workflow (`purchase.order.button_cancel`).
+- Typed `VERIFICATION_FAILED` error code for post-execution verification
+  failures.
+
+### Changed
+
+- High-risk retries reuse or consume the matching approved request once, even
+  when the client omits `approval_id`, and return explicit retry instructions.
+- Update verification compares Odoo read-back values semantically (many2one
+  `[id, name]` shapes, dates, floats, empty values, x2many ids/commands) and
+  marks unsupported command comparisons as partial.
+- Remote MCP binds approval ownership and decisions to the authenticated
+  principal subject rather than `_meta.actor` claims.
+- Web UI startup retries a busy port briefly, then logs a warning and keeps MCP
+  transports running without the UI.
+- Approval and audit metadata remain backward compatible through defaulted
+  fields.
+
+### Fixed
+
+- Prevented repeated approval prompts after an approved request was never
+  consumed, and expired approved requests at their TTL.
+- Fixed false-positive delete verification on Odoo 16 where `read(["id"])`
+  returns stubs for missing records.
+- Fixed update verification false failures for normalized Odoo field values and
+  clarified that executed-but-unverified mutations must not be blindly retried.
+- Fixed a workflow registry Clippy assertion.
+
+### Security
+
+- Enforced actor ownership on chat approval tools, kept the `approve`
+  capability default-deny, and recorded authenticated approver identity in audit
+  events.
+
 ## [0.11.0] - 2026-12-02
 
 ### Added
@@ -280,6 +333,7 @@ changes.
   values must be JSON objects, and domain filters must use nested clauses.
 - No MCP tools were removed or renamed.
 
+[0.12.0]: https://github.com/dimastriann/odoo-erp-mcp/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/dimastriann/odoo-erp-mcp/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/dimastriann/odoo-erp-mcp/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/dimastriann/odoo-erp-mcp/compare/v0.8.0...v0.9.0

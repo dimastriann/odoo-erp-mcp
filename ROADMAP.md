@@ -467,7 +467,7 @@ reconnecting or restarting MCP.
 
 ---
 
-# Stage 5 � Audit and Observability
+# Stage 5 � Audit and Observability
 
 Goal: Make operations traceable without exposing secrets or unrestricted sensitive data.
 
@@ -772,7 +772,7 @@ foundations.
 
 - [ ] D-01 — Select the minimum supported Odoo version.
 - [x] D-02 — Define backward compatibility for version `0.3.0` configuration.
-- [ ] D-03 — Select the first durable local store; SQLite is the leading candidate.
+- [x] D-03 — Select the first durable local store; SQLite is the leading candidate.
 - [ ] D-04 — Decide whether the approval UI is P0 or follows protocol stabilization.
 - [ ] D-05 — Select the first remote MCP transport and deployment model.
 - [ ] D-06 — Define audit retention and sensitive-data policy.
@@ -815,6 +815,23 @@ change the serialized configuration schema.
 Impact:
 Existing deployments can replace the binary in place. Tool calls with malformed
 IDs, write values, or flat domains may now be rejected earlier.
+```
+
+```text
+2026-12-27 — D-03 — Use SQLite for durable local approval storage
+
+Decision:
+Approval requests and decisions are persisted in `approvals.db` through a
+SQLite-backed `ApprovalStorage`; legacy `approvals.json` records are imported
+once and renamed to `approvals.json.migrated`.
+
+Reason:
+Single-file SQLite gives transactional updates, multi-process read visibility,
+and bounded query ordering without maintaining an ad-hoc JSON rewrite path.
+
+Impact:
+Deployments gain a new data file beside `config.json`; no manual migration is
+required and existing approval records remain intact.
 ```
 
 # Progress Summary
