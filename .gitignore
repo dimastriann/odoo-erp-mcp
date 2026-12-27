@@ -8,3 +8,4 @@ approvals.db-wal
 approvals.db-shm
 audit.log.jsonl
 data/
+opencode.json
