@@ -6,6 +6,7 @@ use crate::observability;
 use crate::odoo::{ClientManager, OdooClient};
 use crate::secret::{EnvironmentSecretProvider, SecretProvider, SecretReference, SecretString};
 use crate::tools::catalog::{ToolName, tool_definitions};
+use crate::ui_auth::{self, UiPassword};
 use axum::{
     Json, Router,
     extract::{Path, Query, Request, State},
@@ -18,6 +19,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     collections::HashSet,
+    path::PathBuf,
     sync::{Arc, RwLock},
     time::{Duration, Instant},
 };
@@ -29,16 +31,31 @@ type SharedConfig = Arc<RwLock<Config>>;
 struct AppState {
     config: SharedConfig,
     username: Arc<String>,
-    password: Arc<String>,
+    password: Arc<RwLock<UiPassword>>,
+    credential_path: Arc<PathBuf>,
     sessions: Arc<RwLock<HashSet<String>>>,
     runtime: McpRuntime,
     client_manager: ClientManager,
+}
+
+const SESSION_COOKIE: &str = "odoo_mcp_session";
+const CLEAR_SESSION_COOKIE: &str =
+    "odoo_mcp_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0";
+
+fn session_cookie(token: &str) -> String {
+    format!("{SESSION_COOKIE}={token}; HttpOnly; SameSite=Strict; Path=/")
 }
 
 #[derive(Deserialize)]
 struct LoginRequest {
     username: String,
     password: String,
+}
+
+#[derive(Deserialize)]
+struct ChangePasswordRequest {
+    current_password: String,
+    new_password: String,
 }
 
 #[derive(Deserialize)]
@@ -81,15 +98,30 @@ struct ResolvedTestConnection {
 
 pub async fn start_ui(config: SharedConfig, runtime: McpRuntime, client_manager: ClientManager) {
     let username = std::env::var("ODOO_MCP_UI_USERNAME").unwrap_or_else(|_| "admin".into());
-    let password = std::env::var("ODOO_MCP_UI_PASSWORD").unwrap_or_else(|_| {
+    let environment_password = std::env::var("ODOO_MCP_UI_PASSWORD").unwrap_or_else(|_| {
         let generated = Uuid::new_v4().to_string();
         eprintln!("ODOO_MCP_UI_PASSWORD is not set; generated one-time UI password: {generated}");
         generated
     });
+    let credential_path = Config::get_path().with_file_name("ui_credentials.json");
+    let password = match UiPassword::load_or_environment(
+        &credential_path,
+        environment_password.clone(),
+    ) {
+        Ok(password) => password,
+        Err(error) => {
+            eprintln!(
+                "Warning: failed to load UI credentials from {:?}: {error}; falling back to ODOO_MCP_UI_PASSWORD",
+                credential_path
+            );
+            UiPassword::Environment(environment_password)
+        }
+    };
     let state = AppState {
         config,
         username: Arc::new(username),
-        password: Arc::new(password),
+        password: Arc::new(RwLock::new(password)),
+        credential_path: Arc::new(credential_path),
         sessions: Arc::new(RwLock::new(HashSet::new())),
         runtime,
         client_manager,
@@ -114,6 +146,9 @@ pub async fn start_ui(config: SharedConfig, runtime: McpRuntime, client_manager:
         .route("/api/folders/{id}", delete(delete_folder))
         .route("/api/prompts", post(add_prompt))
         .route("/api/prompts/{id}", delete(delete_prompt))
+        .route("/api/profile", get(get_profile))
+        .route("/api/profile/password", post(change_password))
+        .route("/api/profile/sessions", delete(revoke_sessions))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_auth));
 
     let app = Router::new()
@@ -184,7 +219,10 @@ async fn require_auth(State(state): State<AppState>, request: Request, next: Nex
 }
 
 async fn login(State(state): State<AppState>, Json(credentials): Json<LoginRequest>) -> Response {
-    if credentials.username != *state.username || credentials.password != *state.password {
+    let username_valid =
+        ui_auth::constant_time_eq(state.username.as_bytes(), credentials.username.as_bytes());
+    let password_valid = state.password.read().unwrap().verify(&credentials.password);
+    if !(username_valid & password_valid) {
         return (
             StatusCode::UNAUTHORIZED,
             Json(json!({"error": "Invalid credentials"})),
@@ -193,10 +231,9 @@ async fn login(State(state): State<AppState>, Json(credentials): Json<LoginReque
     }
     let token = Uuid::new_v4().to_string();
     state.sessions.write().unwrap().insert(token.clone());
-    let cookie = format!("odoo_mcp_session={token}; HttpOnly; SameSite=Strict; Path=/");
     (
         StatusCode::OK,
-        [(header::SET_COOKIE, cookie)],
+        [(header::SET_COOKIE, session_cookie(&token))],
         Json(json!({"ok": true})),
     )
         .into_response()
@@ -208,10 +245,97 @@ async fn logout(State(state): State<AppState>, request: Request) -> Response {
     }
     (
         StatusCode::OK,
-        [(
-            header::SET_COOKIE,
-            "odoo_mcp_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0",
-        )],
+        [(header::SET_COOKIE, CLEAR_SESSION_COOKIE.to_string())],
+    )
+        .into_response()
+}
+
+fn profile_error(status: StatusCode, message: impl Into<String>) -> Response {
+    let code = if status == StatusCode::INTERNAL_SERVER_ERROR {
+        "INTERNAL_ERROR"
+    } else {
+        "INVALID_ARGUMENTS"
+    };
+    (
+        status,
+        Json(json!({
+            "ok": false,
+            "error": {"code": code, "message": message.into()}
+        })),
+    )
+        .into_response()
+}
+
+async fn get_profile(State(state): State<AppState>) -> Json<Value> {
+    let credential_source = state.password.read().unwrap().source();
+    let active_sessions = state.sessions.read().unwrap().len();
+    let ui_bind =
+        std::env::var("ODOO_MCP_UI_BIND").unwrap_or_else(|_| "127.0.0.1:3333".to_string());
+    Json(json!({
+        "username": *state.username,
+        "credential_source": credential_source,
+        "active_sessions": active_sessions,
+        "ui_bind": ui_bind,
+        "version": env!("CARGO_PKG_VERSION")
+    }))
+}
+
+async fn change_password(
+    State(state): State<AppState>,
+    Json(request): Json<ChangePasswordRequest>,
+) -> Response {
+    let current_valid = state
+        .password
+        .read()
+        .unwrap()
+        .verify(&request.current_password);
+    if !current_valid {
+        return profile_error(StatusCode::BAD_REQUEST, "Current password is incorrect");
+    }
+    if request.new_password == request.current_password {
+        return profile_error(
+            StatusCode::BAD_REQUEST,
+            "New password must be different from the current password",
+        );
+    }
+    if let Err(error) = ui_auth::validate_password(&request.new_password) {
+        return profile_error(StatusCode::BAD_REQUEST, error.to_string());
+    }
+    let stored = match ui_auth::save_password(&state.credential_path, &request.new_password) {
+        Ok(stored) => stored,
+        Err(error) => {
+            return profile_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
+        }
+    };
+    *state.password.write().unwrap() = UiPassword::Stored(stored);
+    let token = Uuid::new_v4().to_string();
+    {
+        let mut sessions = state.sessions.write().unwrap();
+        sessions.clear();
+        sessions.insert(token.clone());
+    }
+    observability::log_event(
+        "info",
+        "ui_password_changed",
+        json!({"username": *state.username}),
+    );
+    (
+        StatusCode::OK,
+        [(header::SET_COOKIE, session_cookie(&token))],
+        Json(json!({
+            "ok": true,
+            "message": "Password updated. Other sessions were signed out."
+        })),
+    )
+        .into_response()
+}
+
+async fn revoke_sessions(State(state): State<AppState>) -> Response {
+    state.sessions.write().unwrap().clear();
+    (
+        StatusCode::OK,
+        [(header::SET_COOKIE, CLEAR_SESSION_COOKIE.to_string())],
+        Json(json!({"ok": true, "message": "All sessions were signed out."})),
     )
         .into_response()
 }
@@ -943,14 +1067,187 @@ mod tests {
         let config: Config =
             serde_json::from_value(json!({"instances": [], "prompts": []})).unwrap();
         let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
+        let credential_path =
+            std::env::temp_dir().join(format!("odoo-ui-credentials-test-{}.json", Uuid::new_v4()));
         AppState {
             config: Arc::new(RwLock::new(config)),
             username: Arc::new("admin".to_string()),
-            password: Arc::new("test-ui-password".to_string()),
+            password: Arc::new(RwLock::new(UiPassword::Environment(
+                "test-ui-password".to_string(),
+            ))),
+            credential_path: Arc::new(credential_path),
             sessions: Arc::new(RwLock::new(HashSet::new())),
             runtime: McpRuntime::new(sender),
             client_manager: ClientManager::new(),
         }
+    }
+
+    fn session_from_response(response: &Response) -> Option<String> {
+        response
+            .headers()
+            .get(header::SET_COOKIE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|cookie| {
+                cookie
+                    .split(';')
+                    .next()
+                    .and_then(|part| part.strip_prefix("odoo_mcp_session="))
+            })
+            .map(str::to_string)
+    }
+
+    async fn response_json(response: Response) -> Value {
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        serde_json::from_slice(&bytes).unwrap()
+    }
+
+    #[tokio::test]
+    async fn profile_reports_identity_credential_source_and_sessions() {
+        let state = test_state();
+        state
+            .sessions
+            .write()
+            .unwrap()
+            .insert("session-1".to_string());
+
+        let profile = get_profile(State(state)).await.0;
+
+        assert_eq!(profile["username"], "admin");
+        assert_eq!(profile["credential_source"], "environment");
+        assert_eq!(profile["active_sessions"], 1);
+        assert_eq!(profile["version"], env!("CARGO_PKG_VERSION"));
+        assert!(profile["ui_bind"].as_str().is_some());
+    }
+
+    #[tokio::test]
+    async fn password_change_rotates_hash_and_sessions_without_exposing_secret() {
+        let state = test_state();
+        state
+            .sessions
+            .write()
+            .unwrap()
+            .insert("other-session".to_string());
+        let path = state.credential_path.clone();
+
+        let response = change_password(
+            State(state.clone()),
+            Json(ChangePasswordRequest {
+                current_password: "test-ui-password".to_string(),
+                new_password: "a-new-long-password".to_string(),
+            }),
+        )
+        .await;
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let new_session = session_from_response(&response).unwrap();
+        assert_ne!(new_session, "other-session");
+        let body = response_json(response).await;
+        assert_eq!(body["ok"], true);
+        assert!(body["message"].as_str().unwrap().contains("signed out"));
+        assert!(!body.to_string().contains("a-new-long-password"));
+        {
+            let sessions = state.sessions.read().unwrap();
+            assert_eq!(sessions.len(), 1);
+            assert!(sessions.contains(&new_session));
+        }
+
+        assert!(path.exists());
+        let raw = std::fs::read_to_string(&*path).unwrap();
+        assert!(!raw.contains("a-new-long-password"));
+        assert!(state.password.read().unwrap().verify("a-new-long-password"));
+        assert!(!state.password.read().unwrap().verify("test-ui-password"));
+
+        let old_login = login(
+            State(state.clone()),
+            Json(LoginRequest {
+                username: "admin".to_string(),
+                password: "test-ui-password".to_string(),
+            }),
+        )
+        .await;
+        assert_eq!(old_login.status(), StatusCode::UNAUTHORIZED);
+        let new_login = login(
+            State(state.clone()),
+            Json(LoginRequest {
+                username: "admin".to_string(),
+                password: "a-new-long-password".to_string(),
+            }),
+        )
+        .await;
+        assert_eq!(new_login.status(), StatusCode::OK);
+        assert!(session_from_response(&new_login).is_some());
+        let profile = get_profile(State(state)).await.0;
+        assert_eq!(profile["credential_source"], "stored");
+        let _ = std::fs::remove_file(&*path);
+    }
+
+    #[tokio::test]
+    async fn password_change_rejects_wrong_current_short_and_reused_passwords() {
+        let state = test_state();
+
+        let wrong_current = change_password(
+            State(state.clone()),
+            Json(ChangePasswordRequest {
+                current_password: "wrong".to_string(),
+                new_password: "a-new-long-password".to_string(),
+            }),
+        )
+        .await;
+        assert_eq!(wrong_current.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            response_json(wrong_current).await["error"]["message"],
+            "Current password is incorrect"
+        );
+
+        let short_new = change_password(
+            State(state.clone()),
+            Json(ChangePasswordRequest {
+                current_password: "test-ui-password".to_string(),
+                new_password: "short".to_string(),
+            }),
+        )
+        .await;
+        assert_eq!(short_new.status(), StatusCode::BAD_REQUEST);
+        assert!(
+            response_json(short_new).await["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("between 12 and 256")
+        );
+
+        let same = change_password(
+            State(state.clone()),
+            Json(ChangePasswordRequest {
+                current_password: "test-ui-password".to_string(),
+                new_password: "test-ui-password".to_string(),
+            }),
+        )
+        .await;
+        assert_eq!(same.status(), StatusCode::BAD_REQUEST);
+        assert!(state.password.read().unwrap().verify("test-ui-password"));
+        assert!(!state.credential_path.exists());
+    }
+
+    #[tokio::test]
+    async fn revoke_sessions_signs_out_every_session() {
+        let state = test_state();
+        state.sessions.write().unwrap().insert("one".to_string());
+        state.sessions.write().unwrap().insert("two".to_string());
+
+        let response = revoke_sessions(State(state.clone())).await;
+
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(
+            response
+                .headers()
+                .get(header::SET_COOKIE)
+                .and_then(|value| value.to_str().ok())
+                .is_some_and(|cookie| cookie.contains("Max-Age=0"))
+        );
+        assert!(state.sessions.read().unwrap().is_empty());
+        assert_eq!(response_json(response).await["ok"], true);
     }
 
     #[tokio::test]

@@ -122,6 +122,8 @@ src/
 
 The Web UI listens on `127.0.0.1:3333` by default. Set `ODOO_MCP_UI_BIND` (for example, `0.0.0.0:3333`) only when remote access is intentional, and place it behind HTTPS because its session cookie is designed for the local HTTP default. If the UI port is already occupied, startup retries briefly, then logs a warning and keeps the MCP transports running without the UI.
 
+The admin password starts from `ODOO_MCP_UI_PASSWORD` (or a generated one-time password). Use the **Profile** view to change it; a salted hash is stored in `ui_credentials.json` next to `config.json` (excluded from version control) and overrides the environment password on subsequent starts. Delete `ui_credentials.json` to revert to `ODOO_MCP_UI_PASSWORD`. Changing the password rotates the current session and signs out other sessions.
+
 #### Remote MCP transport
 
 Remote MCP is disabled by default. Enable it explicitly with

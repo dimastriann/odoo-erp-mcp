@@ -18,6 +18,7 @@ mod secret;
 #[cfg(test)]
 mod test_support;
 mod tools;
+mod ui_auth;
 mod views;
 mod workflows;
 

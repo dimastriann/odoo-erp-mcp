@@ -6,6 +6,8 @@ approvals.json.migrated
 approvals.db
 approvals.db-wal
 approvals.db-shm
+ui_credentials.json
+ui_credentials.tmp
 audit.log.jsonl
 data/
 opencode.json
