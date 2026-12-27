@@ -4,168 +4,1384 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Odoo MCP Admin</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='10' fill='%237c5cff'/%3E%3Ccircle cx='12' cy='12' r='3' fill='%23fff'/%3E%3C/svg%3E">
     <link rel="preconnect" href="https://cdn.jsdelivr.net">
-    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <script>if (localStorage.getItem('theme') === 'light') document.documentElement.classList.add('light');</script>
     <link href="/styles.css" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/vue@3.2.31/dist/vue.global.prod.js" defer></script>
     <script src="/pagination.js" defer></script>
     <script src="/app.js" defer></script>
 </head>
-<body class="min-h-screen">
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-logo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="3"/><path d="M12 4.5v2M12 17.5v2M4.5 12h2M17.5 12h2"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h5M11 16.5h5"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h4l2 2h6a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5z"/></symbol>
+    <symbol id="i-tool" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.4 2.4-2.6-.6-.6-2.6z"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.7 4.3L18 9l-4.3 1.7L12 15l-1.7-4.3L6 9l4.3-1.7z"/><path d="M19 14l.8 2.2L22 17l-2.2.8L19 20l-.8-2.2L16 17l2.2-.8z"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.5-2.8 7.6-7 9.5-4.2-1.9-7-5-7-9.5V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M13.5 6.5l4 4"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 9v4.5M12 17h.01"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.5 4.5l1.4 1.4M18.1 18.1l1.4 1.4M2.5 12h2M19.5 12h2M4.5 19.5l1.4-1.4M18.1 5.9l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5z"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="M15 8l4 4-4 4M19 12H9"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1.2 1.2"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1.2-1.2"/></symbol>
+    <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.5"/><path d="M4.5 5.5v6c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-6"/><path d="M4.5 11.5v6c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-6"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.5"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 6.2A9.7 9.7 0 0 1 12 6c6 0 9.5 6 9.5 6a15.2 15.2 0 0 1-2.4 3.1M6.2 6.8A15.4 15.4 0 0 0 2.5 12s3.5 6 9.5 6c1.5 0 2.9-.4 4.1-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l2.5-7 5 14 2.5-7H21"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M15 9l-3 3 3 3"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 4l4 4M13 7l2 2"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c.8-3.4 3.7-5.5 7.5-5.5s6.7 2.1 7.5 5.5"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.3 3.8 5.2 3.8 8.5s-1.3 6.2-3.8 8.5c-2.5-2.3-3.8-5.2-3.8-8.5s1.3-6.2 3.8-8.5z"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+</svg>
+
 <div id="app" v-cloak>
     <section v-if="!authenticated" class="login-shell">
         <form @submit.prevent="login" class="panel login-card">
-            <div class="brand-mark">O</div>
-            <h1 class="text-2xl font-bold mt-5">Odoo MCP Admin</h1>
-            <p class="muted text-sm mt-2 mb-6">Sign in to manage your connections and prompts.</p>
-            <div class="space-y-4">
-                <label class="field"><span>Username</span><input v-model="loginForm.username" autocomplete="username" required></label>
-                <label class="field"><span>Password</span><input v-model="loginForm.password" type="password" autocomplete="current-password" required></label>
-                <p v-if="loginError" class="text-red-400 text-sm">{{ loginError }}</p>
-                <button class="button primary w-full" type="submit">Sign in</button>
+            <div class="login-brand">
+                <div class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-logo"></use></svg></div>
+                <div>
+                    <div class="eyebrow">Odoo MCP</div>
+                    <h1>Admin workspace</h1>
+                </div>
             </div>
+            <p class="login-sub">Sign in to manage Odoo connections, tool access, approvals, and local security.</p>
+            <div class="login-fields">
+                <label class="field">
+                    <span class="field-label">Username</span>
+                    <div class="control-shell">
+                        <span class="control-icon"><svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg></span>
+                        <input class="control has-icon" v-model.trim="loginForm.username" name="username" autocomplete="username" placeholder="admin" required>
+                    </div>
+                </label>
+                <label class="field">
+                    <span class="field-label">Password</span>
+                    <div class="control-shell">
+                        <span class="control-icon"><svg class="icon" aria-hidden="true"><use href="#i-key"></use></svg></span>
+                        <input class="control has-icon has-suffix" :type="showLoginPassword ? 'text' : 'password'" v-model="loginForm.password" name="password" autocomplete="current-password" placeholder="Enter your password" required>
+                        <button type="button" class="control-suffix" @click="showLoginPassword = !showLoginPassword" :aria-label="showLoginPassword ? 'Hide password' : 'Show password'">
+                            <svg class="icon" aria-hidden="true"><use :href="showLoginPassword ? '#i-eye-off' : '#i-eye'"></use></svg>
+                        </button>
+                    </div>
+                </label>
+                <p v-if="loginError" class="login-error" role="alert">{{ loginError }}</p>
+                <button class="btn primary login-submit" type="submit" :disabled="loggingIn">
+                    <span v-if="loggingIn" class="spinner" aria-hidden="true"></span>
+                    <svg v-else class="icon" aria-hidden="true"><use href="#i-logout"></use></svg>
+                    {{ loggingIn ? 'Signing in…' : 'Sign in' }}
+                </button>
+            </div>
+            <div class="login-foot">Local-first admin workspace · v{{ serverVersion }}</div>
         </form>
     </section>
 
-    <template v-else>
-        <aside class="sidebar">
-            <div><div class="brand-mark small">O</div><strong>Odoo MCP</strong></div>
-            <nav>
-                <a href="#instances">Instances <span>{{ config.instances.length }}</span></a>
-                <a href="#tools">Tools <span>{{ tools.length }}</span></a>
-                <a href="#folders">Folders <span>{{ (config.folders || []).length }}</span></a>
-                <a href="#prompts">Prompts <span>{{ config.prompts.length }}</span></a>
-                <a href="#approvals">Approvals <span>{{ approvals.length }}</span></a>
-            </nav>
-            <div class="sidebar-footer">
-                <span class="version-label">Version {{ serverVersion }}</span>
-                <button @click="logout" class="button ghost w-full">Sign out</button>
+    <div v-else class="admin-shell" :class="{ 'sidebar-collapsed': sidebarCollapsed, 'nav-open': mobileNavOpen }">
+        <aside class="sidebar" aria-label="Workspace navigation">
+            <button type="button" class="sidebar-toggle" @click="toggleSidebar" :aria-label="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'" :aria-expanded="sidebarCollapsed ? 'false' : 'true'">
+                <svg class="icon" aria-hidden="true"><use href="#i-panel"></use></svg>
+            </button>
+            <div class="brand">
+                <div class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-logo"></use></svg></div>
+                <div class="brand-copy">
+                    <div class="brand-title">Odoo MCP</div>
+                    <div class="brand-sub">Admin workspace</div>
+                </div>
+            </div>
+
+            <div class="nav-section">
+                <div class="nav-label">Workspace</div>
+                <nav class="nav">
+                    <button type="button" class="nav-item" :class="{ active: activeView === 'overview' }" :aria-current="activeView === 'overview' ? 'page' : null" title="Overview" @click="setView('overview')">
+                        <svg class="icon" aria-hidden="true"><use href="#i-grid"></use></svg>
+                        <span class="nav-text">Overview</span>
+                    </button>
+                    <button type="button" class="nav-item" :class="{ active: activeView === 'instances' }" :aria-current="activeView === 'instances' ? 'page' : null" title="Instances" @click="setView('instances')">
+                        <svg class="icon" aria-hidden="true"><use href="#i-server"></use></svg>
+                        <span class="nav-text">Instances</span>
+                        <span class="nav-count">{{ config.instances.length }}</span>
+                    </button>
+                    <button type="button" class="nav-item" :class="{ active: activeView === 'folders' }" :aria-current="activeView === 'folders' ? 'page' : null" title="Folders" @click="setView('folders')">
+                        <svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg>
+                        <span class="nav-text">Folders</span>
+                        <span class="nav-count">{{ (config.folders || []).length }}</span>
+                    </button>
+                </nav>
+            </div>
+
+            <div class="nav-section">
+                <div class="nav-label">Tooling</div>
+                <nav class="nav">
+                    <button type="button" class="nav-item" :class="{ active: activeView === 'tools' }" :aria-current="activeView === 'tools' ? 'page' : null" title="Tool surface" @click="setView('tools')">
+                        <svg class="icon" aria-hidden="true"><use href="#i-tool"></use></svg>
+                        <span class="nav-text">Tool surface</span>
+                        <span class="nav-count">{{ toolsTotal }}</span>
+                    </button>
+                    <button type="button" class="nav-item" :class="{ active: activeView === 'prompts' }" :aria-current="activeView === 'prompts' ? 'page' : null" title="AI prompts" @click="setView('prompts')">
+                        <svg class="icon" aria-hidden="true"><use href="#i-spark"></use></svg>
+                        <span class="nav-text">AI prompts</span>
+                        <span class="nav-count">{{ config.prompts.length }}</span>
+                    </button>
+                </nav>
+            </div>
+
+            <div class="nav-section">
+                <div class="nav-label">Safety</div>
+                <nav class="nav">
+                    <button type="button" class="nav-item" :class="{ active: activeView === 'approvals', 'nav-alert': pendingApprovalsCount > 0 }" :aria-current="activeView === 'approvals' ? 'page' : null" title="Approvals" @click="setView('approvals')">
+                        <svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg>
+                        <span class="nav-text">Approvals</span>
+                        <span class="nav-count">{{ pendingApprovalsCount }}</span>
+                    </button>
+                </nav>
+            </div>
+
+            <div class="nav-section">
+                <div class="nav-label">Account</div>
+                <nav class="nav">
+                    <button type="button" class="nav-item" :class="{ active: activeView === 'profile' }" :aria-current="activeView === 'profile' ? 'page' : null" title="Profile" @click="setView('profile')">
+                        <svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg>
+                        <span class="nav-text">Profile</span>
+                    </button>
+                </nav>
+            </div>
+
+            <div class="sidebar-spacer"></div>
+
+            <div class="system-card">
+                <div class="system-row"><span class="dot"></span> MCP gateway online</div>
+                <div class="system-meta">Local admin surface<br>UI on <strong>{{ uiBind }}</strong></div>
+            </div>
+
+            <div class="user-card">
+                <button type="button" class="user-link" @click="setView('profile')" aria-label="Open profile">
+                    <span class="user-avatar">{{ userInitials }}</span>
+                    <span class="user-copy">
+                        <span class="user-name">{{ profileInfo.username || loginForm.username || 'admin' }}</span>
+                        <span class="user-role">Local administrator</span>
+                    </span>
+                </button>
+                <button type="button" class="logout-btn" @click="logout" aria-label="Sign out" title="Sign out">
+                    <svg class="icon" aria-hidden="true"><use href="#i-logout"></use></svg>
+                </button>
             </div>
         </aside>
+        <div class="sidebar-backdrop" @click="mobileNavOpen = false"></div>
 
-        <main class="content">
-            <header class="page-header">
-                <div><p class="eyebrow">Configuration</p><h1>Odoo workspace</h1><p class="muted">Manage connections, permissions, and reusable AI prompts.</p></div>
-                <button @click="toggleDarkMode" class="icon-button" :aria-label="isDark ? 'Use light theme' : 'Use dark theme'">{{ isDark ? '☀' : '☾' }}</button>
+        <main class="main">
+            <div class="mobile-bar">
+                <button type="button" class="icon-btn" @click="mobileNavOpen = true" aria-label="Open navigation">
+                    <svg class="icon" aria-hidden="true"><use href="#i-menu"></use></svg>
+                </button>
+                <div class="mobile-brand">
+                    <div class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-logo"></use></svg></div>
+                    <div>
+                        <div class="brand-title">Odoo MCP</div>
+                        <div class="brand-sub">Admin workspace</div>
+                    </div>
+                </div>
+                <button type="button" class="icon-btn" @click="toggleDarkMode" :aria-label="isDark ? 'Use light theme' : 'Use dark theme'">
+                    <svg v-if="isDark" class="icon" aria-hidden="true"><use href="#i-sun"></use></svg>
+                    <svg v-else class="icon" aria-hidden="true"><use href="#i-moon"></use></svg>
+                </button>
+            </div>
+
+            <header class="topbar">
+                <div class="crumbs">
+                    <span>{{ currentViewMeta.group }}</span>
+                    <span>/</span>
+                    <strong>{{ currentViewMeta.crumb }}</strong>
+                </div>
+                <div class="topbar-right">
+                    <span class="pill" :title="'Odoo MCP version ' + serverVersion">v{{ serverVersion }}</span>
+                    <button type="button" class="icon-btn" @click="toggleDarkMode" :aria-label="isDark ? 'Use light theme' : 'Use dark theme'">
+                        <svg v-if="isDark" class="icon" aria-hidden="true"><use href="#i-sun"></use></svg>
+                        <svg v-else class="icon" aria-hidden="true"><use href="#i-moon"></use></svg>
+                    </button>
+                </div>
             </header>
 
-            <section class="stats-grid">
-                <article class="panel stat"><span>Instances</span><strong>{{ config.instances.length }}</strong></article>
-                <article class="panel stat"><span>Active</span><strong>{{ activeCount }}</strong></article>
-                <article class="panel stat"><span>Default access</span><strong class="capitalize">{{ displayMode(config.global_settings?.default_mode) }}</strong></article>
-            </section>
+            <div class="page-head">
+                <div>
+                    <div class="eyebrow">{{ currentViewMeta.eyebrow }}</div>
+                    <h1>{{ currentViewMeta.title }}</h1>
+                    <p class="page-sub">{{ currentViewMeta.subtitle }}</p>
+                </div>
+                <div class="head-actions">
+                    <template v-if="activeView === 'overview' || activeView === 'instances'">
+                        <button type="button" class="btn" @click="testAllInstances" :disabled="testingAll || !config.instances.length">
+                            <span v-if="testingAll" class="spinner" aria-hidden="true"></span>
+                            <svg v-else class="icon" aria-hidden="true"><use href="#i-plug"></use></svg>
+                            {{ testingAll ? 'Testing…' : 'Test all' }}
+                        </button>
+                        <button type="button" class="btn primary" @click="openInstanceModal()">
+                            <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
+                            Add instance
+                        </button>
+                    </template>
+                    <template v-else-if="activeView === 'folders'">
+                        <button type="button" class="btn primary" @click="openFolderModal()">
+                            <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
+                            Add folder
+                        </button>
+                    </template>
+                    <template v-else-if="activeView === 'prompts'">
+                        <button type="button" class="btn primary" @click="openPromptModal()">
+                            <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
+                            Add prompt
+                        </button>
+                    </template>
+                    <template v-else-if="activeView === 'profile'">
+                        <button type="button" class="btn ghost" @click="setView('overview')">
+                            <svg class="icon" aria-hidden="true"><use href="#i-grid"></use></svg>
+                            Workspace
+                        </button>
+                        <button type="button" class="btn" @click="logout">
+                            <svg class="icon" aria-hidden="true"><use href="#i-logout"></use></svg>
+                            Sign out
+                        </button>
+                    </template>
+                </div>
+            </div>
 
-            <section id="instances" class="section-block">
-                <div class="section-heading">
-                    <div><h2>Odoo instances</h2><p class="muted text-sm">Choose which environments the MCP server can access.</p></div>
-                    <button @click="openInstanceModal()" class="button primary">+ Add instance</button>
-                </div>
-                <div class="toolbar panel">
-                    <input v-model="instanceSearch" class="search" type="search" aria-label="Search Odoo instances" placeholder="Search instances by name, URL, database, or username…">
-                    <select v-model="folderFilter" aria-label="Filter by folder"><option value="">All folders</option><option value="__none__">Ungrouped</option><option v-for="folder in config.folders || []" :key="folder.id" :value="folder.id">{{ folder.name }} ({{ folderCount(folder.id) }})</option></select>
-                    <select @change="updateGlobalMode($event.target.value)" :value="config.global_settings?.default_mode || 'crud'">
-                        <option value="crud">Default: Full access</option><option value="read_only">Default: Read only</option>
-                    </select>
-                </div>
-                <div v-if="instancePaged.total" class="instance-list">
-                    <article v-for="inst in instancePaged.items" :key="inst.id" class="panel instance-row">
-                        <div class="instance-main"><span :class="['status-dot', { active: inst.active }]"></span><div><h3>{{ inst.name }}</h3><p class="muted truncate">{{ inst.url }} · {{ inst.db }}</p><p class="muted text-sm tool-summary">{{ toolStatsFor(inst).active }} active / {{ toolStatsFor(inst).disabled }} disabled / {{ toolStatsFor(inst).total }} tools</p><p v-if="instanceTestResults[inst.id]" :class="['text-sm', instanceTestResults[inst.id].ok ? 'connection-success' : 'text-red-400']" role="status">{{ instanceTestResults[inst.id].message }}</p></div></div>
-                        <div class="instance-meta"><span class="badge">{{ getFolderName(inst) }}</span><span :class="['badge', getInstanceMode(inst)]">{{ displayMode(getInstanceMode(inst)) }}</span><span class="muted text-sm">{{ inst.username }}</span></div>
-                        <div class="actions"><button @click="toggleActive(inst.id)" class="button ghost">{{ inst.active ? 'Active' : 'Enable' }}</button><button @click="testSavedInstance(inst)" class="button ghost" :disabled="testingInstances[inst.id]" :aria-label="'Test connection for ' + inst.name">{{ testingInstances[inst.id] ? 'Testing…' : 'Test connection' }}</button><button @click="openInstanceModal(inst)" class="button ghost">Edit</button><button @click="deleteInstance(inst.id)" class="button danger">Delete</button></div>
+            <template v-if="activeView === 'overview'">
+                <section class="stats">
+                    <article class="stat">
+                        <div class="icon-wrap violet"><svg class="icon" aria-hidden="true"><use href="#i-server"></use></svg></div>
+                        <div>
+                            <div class="stat-label">Instances</div>
+                            <div class="stat-value">{{ config.instances.length }}</div>
+                            <div class="stat-sub"><span class="dot" :class="{ offline: activeCount === 0 }"></span> {{ activeCount }} active · {{ inactiveCount }} inactive</div>
+                        </div>
                     </article>
-                </div>
-                <div v-else class="empty panel"><h3>{{ instanceSearch ? 'No matching instances' : 'No instances yet' }}</h3><p class="muted">{{ instanceSearch ? 'Try another search term.' : 'Add your first Odoo connection to get started.' }}</p></div>
-                <div class="pager" v-if="instancePaged.total"><span class="muted text-sm">Showing {{ instancePaged.start }}-{{ instancePaged.end }} of {{ instancePaged.total }}</span><div class="pager-controls"><select :value="pageSize" @change="setPageSize($event.target.value)" aria-label="Rows per page"><option :value="20">20 rows</option><option :value="50">50 rows</option><option :value="100">100 rows</option><option :value="1000">Max (1000)</option></select><button class="button ghost" :disabled="instancePaged.page <= 1" @click="setPage('instance', instancePaged.page - 1)">Previous</button><span class="muted text-sm">Page {{ instancePaged.page }} / {{ instancePaged.pageCount }}</span><button class="button ghost" :disabled="instancePaged.page >= instancePaged.pageCount" @click="setPage('instance', instancePaged.page + 1)">Next</button></div></div>
-            </section>
-
-            <section id="folders" class="section-block">
-                <div class="section-heading"><div><p class="eyebrow">Workspace</p><h2>Folders</h2><p class="muted text-sm">Group Odoo instances by project or environment. {{ ungroupedCount }} ungrouped.</p></div><button @click="openFolderModal()" class="button primary">+ Add folder</button></div>
-                <div class="prompt-grid"><article v-for="folder in config.folders || []" :key="folder.id" class="panel prompt-card"><div><h3>{{ folder.name }}</h3><p class="muted prompt-preview">{{ folder.description || 'No description' }}</p></div><div class="actions"><span class="badge">{{ folderCount(folder.id) }} instances</span><button @click="openFolderModal(folder)" class="button ghost">Edit</button><button @click="deleteFolder(folder.id)" class="button danger">Delete</button></div></article></div>
-                <div v-if="!(config.folders || []).length" class="empty panel"><h3>No folders yet</h3><p class="muted">Create a folder to organize production, staging, and project instances.</p></div>
-            </section>
-
-            <section id="tools" class="section-block">
-                <div class="section-heading"><div><p class="eyebrow">Tool surface</p><h2>MCP tools</h2><p class="muted text-sm">Enable or disable tools globally. Instances can add further restrictions.</p></div></div>
-                <div class="tool-stats">
-                    <article class="panel stat"><span>All tools</span><strong>{{ toolsTotal }}</strong></article>
-                    <article class="panel stat"><span>Enabled</span><strong>{{ toolsEnabled }}</strong></article>
-                    <article class="panel stat"><span>Disabled</span><strong>{{ toolsDisabled }}</strong></article>
-                </div>
-                <div class="toolbar panel">
-                    <input v-model="toolSearch" class="search" type="search" aria-label="Search tools" placeholder="Search tools by name, capability, or description…">
-                    <select v-model="toolCapability"><option value="all">All capabilities</option><option v-for="capability in toolCapabilities" :key="capability" :value="capability">{{ capability }}</option></select>
-                </div>
-                <div class="tool-list">
-                    <article v-for="tool in toolPaged.items" :key="tool.name" class="panel tool-row">
-                        <div class="tool-main"><h3>{{ tool.name }}</h3><p class="muted text-sm">{{ tool.description }}</p></div>
-                        <span class="badge">{{ tool.capability }}</span>
-                        <label class="toggle-switch" :class="{ on: tool.enabled }" :aria-label="tool.enabled ? 'Disable ' + tool.name : 'Enable ' + tool.name"><input type="checkbox" :checked="tool.enabled" @change="setToolEnabled(tool.name, $event.target.checked)"><span class="toggle-track"><span class="toggle-thumb"></span></span><span class="toggle-text">{{ tool.enabled ? 'Enabled' : 'Disabled' }}</span></label>
+                    <article class="stat">
+                        <div class="icon-wrap green"><svg class="icon" aria-hidden="true"><use href="#i-activity"></use></svg></div>
+                        <div>
+                            <div class="stat-label">Tool surface</div>
+                            <div class="stat-value">{{ toolsEnabled }}<small> / {{ toolsTotal }}</small></div>
+                            <div class="stat-sub">{{ toolsDisabled }} disabled globally</div>
+                        </div>
                     </article>
-                </div>
-                <div v-if="!toolPaged.total" class="empty panel"><h3>No matching tools</h3><p class="muted">Try another search term or capability.</p></div>
-                <div class="pager" v-if="toolPaged.total"><span class="muted text-sm">Showing {{ toolPaged.start }}-{{ toolPaged.end }} of {{ toolPaged.total }}</span><div class="pager-controls"><select :value="pageSize" @change="setPageSize($event.target.value)" aria-label="Rows per page"><option :value="20">20 rows</option><option :value="50">50 rows</option><option :value="100">100 rows</option><option :value="1000">Max (1000)</option></select><button class="button ghost" :disabled="toolPaged.page <= 1" @click="setPage('tool', toolPaged.page - 1)">Previous</button><span class="muted text-sm">Page {{ toolPaged.page }} / {{ toolPaged.pageCount }}</span><button class="button ghost" :disabled="toolPaged.page >= toolPaged.pageCount" @click="setPage('tool', toolPaged.page + 1)">Next</button></div></div>
-            </section>
+                    <article class="stat">
+                        <div class="icon-wrap cyan"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg></div>
+                        <div>
+                            <div class="stat-label">Default access</div>
+                            <div class="stat-value">{{ displayMode(globalDefaultMode) }}</div>
+                            <div class="stat-sub">Global default mode</div>
+                        </div>
+                    </article>
+                    <article class="stat">
+                        <div class="icon-wrap amber"><svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg></div>
+                        <div>
+                            <div class="stat-label">Pending approvals</div>
+                            <div class="stat-value">{{ pendingApprovalsCount }}</div>
+                            <div class="stat-sub">{{ pendingApprovalsCount ? 'Awaiting human review' : 'Inbox clear' }}</div>
+                        </div>
+                    </article>
+                </section>
 
-            <section id="prompts" class="section-block">
-                <div class="section-heading"><div><h2>AI prompts</h2><p class="muted text-sm">Reusable instructions exposed through MCP.</p></div><button @click="openPromptModal()" class="button primary">+ Add prompt</button></div>
-                <div class="prompt-grid"><article v-for="p in promptPaged.items" :key="p.id" class="panel prompt-card"><div><h3>{{ p.name }}</h3><p class="muted prompt-preview">{{ p.content }}</p></div><div class="actions"><button @click="openPromptModal(p)" class="button ghost">Edit</button><button @click="deletePrompt(p.id)" class="button danger">Delete</button></div></article></div>
-                <div v-if="!promptPaged.total" class="empty panel"><h3>No prompts yet</h3><p class="muted">Create a reusable prompt for your MCP clients.</p></div>
-                <div class="pager" v-if="promptPaged.total"><span class="muted text-sm">Showing {{ promptPaged.start }}-{{ promptPaged.end }} of {{ promptPaged.total }}</span><div class="pager-controls"><select :value="pageSize" @change="setPageSize($event.target.value)" aria-label="Rows per page"><option :value="20">20 rows</option><option :value="50">50 rows</option><option :value="100">100 rows</option><option :value="1000">Max (1000)</option></select><button class="button ghost" :disabled="promptPaged.page <= 1" @click="setPage('prompt', promptPaged.page - 1)">Previous</button><span class="muted text-sm">Page {{ promptPaged.page }} / {{ promptPaged.pageCount }}</span><button class="button ghost" :disabled="promptPaged.page >= promptPaged.pageCount" @click="setPage('prompt', promptPaged.page + 1)">Next</button></div></div>
-            </section>
-            <section id="approvals" class="section-block">
-                <div class="section-heading"><div><p class="eyebrow">Safety</p><h2>Approval inbox</h2></div></div>
-                <div v-if="!approvalPaged.total" class="empty panel"><h3>No approval requests</h3><p class="muted">High-risk mutation requests will appear here for review.</p></div>
-                <div v-else class="prompt-grid"><article v-for="approval in approvalPaged.items" :key="approval.id" class="panel prompt-card"><div><h3>{{ approval.operation_kind }} - {{ approval.model }}</h3><p class="muted text-sm">Instance: {{ approval.instance }} - State: {{ approval.state }}</p><p class="muted text-sm">Requested by: {{ approval.actor_subject || 'local' }} - Risk: {{ approval.risk_level || 'unknown' }}</p><p v-if="approval.risk_reason" class="muted text-sm">{{ approval.risk_reason }}</p><p v-for="line in approvalSummaryLines(approval)" :key="line" class="muted text-sm">{{ line }}</p><p class="muted text-sm">Expires: {{ approval.expires_at }}</p></div><div v-if="approval.state === 'pending'" class="actions"><button @click="approveApproval(approval.id)" class="button primary">Approve</button><button @click="rejectApproval(approval.id)" class="button danger">Reject</button></div></article></div>
-                <div class="pager" v-if="approvalPaged.total"><span class="muted text-sm">Showing {{ approvalPaged.start }}-{{ approvalPaged.end }} of {{ approvalPaged.total }}</span><div class="pager-controls"><select :value="pageSize" @change="setPageSize($event.target.value)" aria-label="Rows per page"><option :value="20">20 rows</option><option :value="50">50 rows</option><option :value="100">100 rows</option><option :value="1000">Max (1000)</option></select><button class="button ghost" :disabled="approvalPaged.page <= 1" @click="setPage('approval', approvalPaged.page - 1)">Previous</button><span class="muted text-sm">Page {{ approvalPaged.page }} / {{ approvalPaged.pageCount }}</span><button class="button ghost" :disabled="approvalPaged.page >= approvalPaged.pageCount" @click="setPage('approval', approvalPaged.page + 1)">Next</button></div></div>
-            </section>
+                <div class="view-grid overview-layout">
+                    <div class="left-col">
+                        <section class="panel instances-panel">
+                            <div class="section-head">
+                                <div>
+                                    <h2 class="section-title">Odoo instances</h2>
+                                    <p class="section-sub">Connections available to the MCP gateway.</p>
+                                </div>
+                                <span class="pill"><svg class="icon" aria-hidden="true"><use href="#i-database"></use></svg> {{ config.instances.length }} configured</span>
+                            </div>
+                            <div class="filter-row">
+                                <div class="control-shell">
+                                    <span class="control-icon"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg></span>
+                                    <input v-model="instanceSearch" class="control has-icon" type="search" aria-label="Search Odoo instances" placeholder="Search instances by name, URL, database, or username…">
+                                </div>
+                                <div class="select-shell">
+                                    <select v-model="folderFilter" class="control" aria-label="Filter by folder">
+                                        <option value="">All folders</option>
+                                        <option value="__none__">Ungrouped</option>
+                                        <option v-for="folder in config.folders || []" :key="folder.id" :value="folder.id">{{ folder.name }} ({{ folderCount(folder.id) }})</option>
+                                    </select>
+                                    <span class="select-chevron"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></span>
+                                </div>
+                                <div class="select-shell">
+                                    <select :value="globalDefaultMode" class="control" aria-label="Default access mode" @change="updateGlobalMode($event.target.value)">
+                                        <option value="crud">Default: Full access</option>
+                                        <option value="read_only">Default: Read only</option>
+                                    </select>
+                                    <span class="select-chevron"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></span>
+                                </div>
+                            </div>
+
+                            <div v-if="instancePaged.total" class="instance-list">
+                                <article v-for="inst in instancePaged.items" :key="inst.id" class="instance-card">
+                                    <div class="instance-top">
+                                        <div class="instance-avatar">
+                                            {{ instanceInitial(inst) }}
+                                            <span class="online" :class="{ offline: !inst.active }"></span>
+                                        </div>
+                                        <div class="instance-title-row">
+                                            <h3 class="instance-name">{{ inst.name }}</h3>
+                                            <span class="pill" :class="{ green: inst.active }"><span v-if="inst.active" class="dot"></span> {{ inst.active ? 'Active' : 'Inactive' }}</span>
+                                            <span class="pill violet">{{ displayMode(getInstanceMode(inst)) }}</span>
+                                            <span class="pill cyan">{{ transportLabel(inst.rpc_transport) }}</span>
+                                        </div>
+                                        <div class="instance-actions">
+                                            <button type="button" class="btn sm good" @click="testSavedInstance(inst)" :disabled="testingInstances[inst.id]" :aria-label="'Test connection for ' + inst.name">
+                                                <span v-if="testingInstances[inst.id]" class="spinner" aria-hidden="true"></span>
+                                                <svg v-else class="icon" aria-hidden="true"><use href="#i-plug"></use></svg>
+                                                {{ testingInstances[inst.id] ? 'Testing…' : 'Test connection' }}
+                                            </button>
+                                            <button type="button" class="btn sm icon-only" @click="openInstanceModal(inst)" :aria-label="'Edit ' + inst.name" title="Edit instance">
+                                                <svg class="icon" aria-hidden="true"><use href="#i-edit"></use></svg>
+                                            </button>
+                                            <button type="button" class="btn sm ghost" @click="toggleActive(inst.id)" :aria-label="(inst.active ? 'Disable ' : 'Enable ') + inst.name">
+                                                <svg class="icon" aria-hidden="true"><use :href="inst.active ? '#i-eye-off' : '#i-eye'"></use></svg>
+                                                {{ inst.active ? 'Disable' : 'Enable' }}
+                                            </button>
+                                            <button type="button" class="btn sm icon-only danger" @click="deleteInstance(inst.id)" :aria-label="'Delete ' + inst.name" title="Delete instance">
+                                                <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="instance-url">
+                                        <span class="url-part" :title="inst.url"><svg class="icon" aria-hidden="true"><use href="#i-link"></use></svg> {{ inst.url }}</span>
+                                        <span class="url-part" :title="inst.db"><svg class="icon" aria-hidden="true"><use href="#i-database"></use></svg> {{ inst.db }}</span>
+                                        <span class="url-part"><svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg> {{ inst.username }}</span>
+                                        <span class="url-part"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg> {{ getFolderName(inst) }}</span>
+                                    </div>
+                                    <div class="instance-divider"></div>
+                                    <div class="metrics-row">
+                                        <div class="metric">
+                                            <div class="metric-label">Odoo version</div>
+                                            <div class="metric-value">
+                                                <template v-if="instanceTestResults[inst.id]?.ok">{{ instanceTestResults[inst.id].serverVersion || 'Verified' }} <span class="pill green">Verified</span></template>
+                                                <template v-else-if="instanceTestResults[inst.id] && !instanceTestResults[inst.id].ok"><span class="pill danger">Failed</span></template>
+                                                <template v-else><span class="faint">Not tested</span></template>
+                                            </div>
+                                        </div>
+                                        <div class="metric">
+                                            <div class="metric-label">Latency</div>
+                                            <div class="metric-value">
+                                                <template v-if="instanceTestResults[inst.id]?.ok"><svg class="icon" style="color:var(--success)" aria-hidden="true"><use href="#i-activity"></use></svg> {{ instanceTestResults[inst.id].latencyMs }} ms</template>
+                                                <template v-else><span class="faint">—</span></template>
+                                            </div>
+                                        </div>
+                                        <div class="metric">
+                                            <div class="metric-label">Tool overrides</div>
+                                            <div class="metric-value">{{ (inst.disabled_tools || []).length }} disabled <span class="faint">/ {{ toolStatsFor(inst).active }} active</span></div>
+                                        </div>
+                                        <div class="metric">
+                                            <div class="metric-label">Last checked</div>
+                                            <div class="metric-value">
+                                                <template v-if="instanceTestResults[inst.id]"><svg class="icon" style="color:var(--faint)" aria-hidden="true"><use href="#i-clock"></use></svg> {{ instanceTestResults[inst.id].timeLabel }}</template>
+                                                <template v-else><span class="faint">Never</span></template>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div v-if="instanceTestResults[inst.id]" class="test-banner" :class="{ error: !instanceTestResults[inst.id].ok }" role="status">
+                                        <svg v-if="instanceTestResults[inst.id].ok" class="icon" aria-hidden="true"><use href="#i-check"></use></svg>
+                                        <svg v-else class="icon" aria-hidden="true"><use href="#i-alert"></use></svg>
+                                        <span>{{ instanceTestResults[inst.id].message }}</span>
+                                        <span class="test-time">{{ instanceTestResults[inst.id].timeLabel }}</span>
+                                    </div>
+                                </article>
+                            </div>
+                            <div v-else class="empty panel">
+                                <h3>{{ instanceSearch || folderFilter ? 'No matching instances' : 'No instances yet' }}</h3>
+                                <p>{{ instanceSearch || folderFilter ? 'Try another search term or folder.' : 'Add your first Odoo connection to get started.' }}</p>
+                            </div>
+                            <button type="button" class="add-instance" @click="openInstanceModal()">
+                                <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
+                                Connect another Odoo instance
+                            </button>
+                            <div class="pager" v-if="instancePaged.total">
+                                <span class="muted text-sm">Showing {{ instancePaged.start }}-{{ instancePaged.end }} of {{ instancePaged.total }}</span>
+                                <div class="pager-controls">
+                                    <select class="control" :value="pageSize" @change="setPageSize($event.target.value)" aria-label="Rows per page">
+                                        <option :value="20">20 rows</option>
+                                        <option :value="50">50 rows</option>
+                                        <option :value="100">100 rows</option>
+                                        <option :value="1000">Max (1000)</option>
+                                    </select>
+                                    <button type="button" class="btn ghost" :disabled="instancePaged.page <= 1" @click="setPage('instance', instancePaged.page - 1)">Previous</button>
+                                    <span class="muted text-sm">Page {{ instancePaged.page }} / {{ instancePaged.pageCount }}</span>
+                                    <button type="button" class="btn ghost" :disabled="instancePaged.page >= instancePaged.pageCount" @click="setPage('instance', instancePaged.page + 1)">Next</button>
+                                </div>
+                            </div>
+                        </section>
+
+                        <section class="panel posture-panel">
+                            <div class="section-head">
+                                <div>
+                                    <h2 class="section-title">Safety posture</h2>
+                                    <p class="section-sub">Guardrails active for this workspace.</p>
+                                </div>
+                                <span class="pill green"><span class="dot"></span> Protected</span>
+                            </div>
+                            <div class="posture-grid">
+                                <div class="posture-item">
+                                    <div class="icon-wrap green"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg></div>
+                                    <div>
+                                        <div class="posture-title">Approval gate</div>
+                                        <div class="posture-sub">Required · high risk</div>
+                                    </div>
+                                </div>
+                                <div class="posture-item">
+                                    <div class="icon-wrap cyan"><svg class="icon" aria-hidden="true"><use href="#i-eye"></use></svg></div>
+                                    <div>
+                                        <div class="posture-title">Sensitive fields</div>
+                                        <div class="posture-sub">Redacted everywhere</div>
+                                    </div>
+                                </div>
+                                <div class="posture-item">
+                                    <div class="icon-wrap violet"><svg class="icon" aria-hidden="true"><use href="#i-activity"></use></svg></div>
+                                    <div>
+                                        <div class="posture-title">Audit trail</div>
+                                        <div class="posture-sub">Hash-chain healthy</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+
+                    <aside class="side-col overview-side">
+                        <section class="panel approvals-panel">
+                            <div class="section-head">
+                                <div>
+                                    <h2 class="section-title">Approval inbox</h2>
+                                    <p class="section-sub">Human review for high-risk mutations.</p>
+                                </div>
+                                <span class="pill" :class="pendingApprovalsCount ? 'amber' : 'green'">{{ pendingApprovalsCount }} pending</span>
+                            </div>
+
+                            <template v-if="pendingApprovals.length">
+                                <article v-for="approval in pendingApprovals.slice(0, 1)" :key="approval.id" class="approval-item-card">
+                                    <div class="approval-head">
+                                        <div class="approval-icon"><svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg></div>
+                                        <div>
+                                            <div class="approval-title">{{ approvalTitle(approval) }}</div>
+                                            <div class="approval-target">{{ approval.model }} · {{ approval.instance || 'default' }}</div>
+                                        </div>
+                                    </div>
+                                    <div class="approval-details">
+                                        <span class="detail-chip">{{ approval.model }}</span>
+                                        <span class="detail-chip">{{ approvalRecordLabel(approval) }}</span>
+                                        <span class="pill" :class="riskClass(approval.risk_level)">{{ approval.risk_level || 'unknown' }} risk</span>
+                                    </div>
+                                    <div class="approval-meta">
+                                        <svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg>
+                                        Requested by {{ approval.actor_subject || 'local' }} · expires {{ formatTimestamp(approval.expires_at) }}
+                                    </div>
+                                    <div class="approval-actions">
+                                        <button type="button" class="btn danger" :disabled="decidingApprovals[approval.id]" @click="rejectApproval(approval.id)">Reject</button>
+                                        <button type="button" class="btn primary" :disabled="decidingApprovals[approval.id]" @click="approveApproval(approval.id)">
+                                            <span v-if="decidingApprovals[approval.id]" class="spinner" aria-hidden="true"></span>
+                                            <svg v-else class="icon" aria-hidden="true"><use href="#i-check"></use></svg>
+                                            Approve
+                                        </button>
+                                    </div>
+                                </article>
+                            </template>
+                            <div v-else class="overview-approvals-empty">No pending approvals. High-risk mutations will wait here for review.</div>
+
+                            <button type="button" class="card-link" @click="setView('approvals')">
+                                Open approval inbox
+                                <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg>
+                            </button>
+                        </section>
+
+                        <section class="panel tools-panel">
+                            <div class="section-head">
+                                <div>
+                                    <h2 class="section-title">Tool surface</h2>
+                                    <p class="section-sub">Global enablement across the gateway.</p>
+                                </div>
+                                <span class="pill" :class="toolsDisabled ? 'amber' : 'green'"><span class="dot"></span> {{ toolsDisabled ? toolsDisabled + ' off' : 'All on' }}</span>
+                            </div>
+
+                            <div class="progress-row">
+                                <div class="progress-bar"><div class="progress-fill" :style="{ width: toolsPercent + '%' }"></div></div>
+                                <span class="progress-text">{{ toolsEnabled }} / {{ toolsTotal }} enabled</span>
+                            </div>
+                            <div class="capability-row">
+                                <span v-for="item in toolCapabilitySummary" :key="item.capability" class="pill">{{ item.capability }} · {{ item.count }}</span>
+                            </div>
+
+                            <div class="tool-preview">
+                                <div v-for="tool in toolsPreview" :key="tool.name" class="tool-preview-item">
+                                    <div class="tool-icon"><svg class="icon" aria-hidden="true"><use :href="'#' + toolIconId(tool.capability)"></use></svg></div>
+                                    <span class="tool-preview-name">{{ tool.name }}</span>
+                                    <span class="tool-preview-type">{{ tool.capability }}</span>
+                                    <label class="mini-switch" :class="{ on: tool.enabled }" :aria-label="tool.enabled ? 'Disable ' + tool.name : 'Enable ' + tool.name">
+                                        <input type="checkbox" :checked="tool.enabled" @change="setToolEnabled(tool.name, $event.target.checked)">
+                                    </label>
+                                </div>
+                                <span v-if="!toolsPreview.length" class="faint text-sm">No tools loaded.</span>
+                            </div>
+
+                            <button type="button" class="card-link" @click="setView('tools')">
+                                Manage all tools
+                                <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg>
+                            </button>
+                        </section>
+                    </aside>
+                </div>
+
+                <div class="lower-grid">
+                    <section class="panel empty-panel">
+                        <div class="icon-wrap violet"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg></div>
+                        <div>
+                            <h3 class="empty-title">Folders</h3>
+                            <p class="empty-text">{{ (config.folders || []).length }} configured · {{ ungroupedCount }} ungrouped instances.</p>
+                        </div>
+                        <div class="empty-action"><button type="button" class="btn sm" @click="setView('folders')">Manage folders</button></div>
+                    </section>
+                    <section class="panel empty-panel">
+                        <div class="icon-wrap cyan"><svg class="icon" aria-hidden="true"><use href="#i-spark"></use></svg></div>
+                        <div>
+                            <h3 class="empty-title">AI prompts</h3>
+                            <p class="empty-text">{{ config.prompts.length }} reusable prompts exposed through MCP.</p>
+                        </div>
+                        <div class="empty-action"><button type="button" class="btn sm" @click="setView('prompts')">Manage prompts</button></div>
+                    </section>
+                </div>
+            </template>
+
+            <template v-else-if="activeView === 'instances'">
+                <section class="panel view-panel">
+                    <div class="section-head">
+                        <div>
+                            <h2 class="section-title">Odoo instances</h2>
+                            <p class="section-sub">Manage connections, credentials, default access, and per-instance tool scope.</p>
+                        </div>
+                        <span class="pill"><svg class="icon" aria-hidden="true"><use href="#i-database"></use></svg> {{ config.instances.length }} configured</span>
+                    </div>
+                    <div class="filter-row">
+                        <div class="control-shell">
+                            <span class="control-icon"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg></span>
+                            <input v-model="instanceSearch" class="control has-icon" type="search" aria-label="Search Odoo instances" placeholder="Search instances by name, URL, database, or username…">
+                        </div>
+                        <div class="select-shell">
+                            <select v-model="folderFilter" class="control" aria-label="Filter by folder">
+                                <option value="">All folders</option>
+                                <option value="__none__">Ungrouped</option>
+                                <option v-for="folder in config.folders || []" :key="folder.id" :value="folder.id">{{ folder.name }} ({{ folderCount(folder.id) }})</option>
+                            </select>
+                            <span class="select-chevron"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></span>
+                        </div>
+                        <div class="select-shell">
+                            <select :value="globalDefaultMode" class="control" aria-label="Default access mode" @change="updateGlobalMode($event.target.value)">
+                                <option value="crud">Default: Full access</option>
+                                <option value="read_only">Default: Read only</option>
+                            </select>
+                            <span class="select-chevron"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></span>
+                        </div>
+                    </div>
+
+                    <div v-if="instancePaged.total" class="instance-list">
+                        <article v-for="inst in instancePaged.items" :key="inst.id" class="instance-card">
+                            <div class="instance-top">
+                                <div class="instance-avatar">
+                                    {{ instanceInitial(inst) }}
+                                    <span class="online" :class="{ offline: !inst.active }"></span>
+                                </div>
+                                <div class="instance-title-row">
+                                    <h3 class="instance-name">{{ inst.name }}</h3>
+                                    <span class="pill" :class="{ green: inst.active }"><span v-if="inst.active" class="dot"></span> {{ inst.active ? 'Active' : 'Inactive' }}</span>
+                                    <span class="pill violet">{{ displayMode(getInstanceMode(inst)) }}</span>
+                                    <span class="pill cyan">{{ transportLabel(inst.rpc_transport) }}</span>
+                                </div>
+                                <div class="instance-actions">
+                                    <button type="button" class="btn sm good" @click="testSavedInstance(inst)" :disabled="testingInstances[inst.id]" :aria-label="'Test connection for ' + inst.name">
+                                        <span v-if="testingInstances[inst.id]" class="spinner" aria-hidden="true"></span>
+                                        <svg v-else class="icon" aria-hidden="true"><use href="#i-plug"></use></svg>
+                                        {{ testingInstances[inst.id] ? 'Testing…' : 'Test connection' }}
+                                    </button>
+                                    <button type="button" class="btn sm icon-only" @click="openInstanceModal(inst)" :aria-label="'Edit ' + inst.name" title="Edit instance">
+                                        <svg class="icon" aria-hidden="true"><use href="#i-edit"></use></svg>
+                                    </button>
+                                    <button type="button" class="btn sm ghost" @click="toggleActive(inst.id)" :aria-label="(inst.active ? 'Disable ' : 'Enable ') + inst.name">
+                                        <svg class="icon" aria-hidden="true"><use :href="inst.active ? '#i-eye-off' : '#i-eye'"></use></svg>
+                                        {{ inst.active ? 'Disable' : 'Enable' }}
+                                    </button>
+                                    <button type="button" class="btn sm icon-only danger" @click="deleteInstance(inst.id)" :aria-label="'Delete ' + inst.name" title="Delete instance">
+                                        <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="instance-url">
+                                <span class="url-part" :title="inst.url"><svg class="icon" aria-hidden="true"><use href="#i-link"></use></svg> {{ inst.url }}</span>
+                                <span class="url-part" :title="inst.db"><svg class="icon" aria-hidden="true"><use href="#i-database"></use></svg> {{ inst.db }}</span>
+                                <span class="url-part"><svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg> {{ inst.username }}</span>
+                                <span class="url-part"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg> {{ getFolderName(inst) }}</span>
+                            </div>
+                            <div class="instance-divider"></div>
+                            <div class="metrics-row">
+                                <div class="metric">
+                                    <div class="metric-label">Odoo version</div>
+                                    <div class="metric-value">
+                                        <template v-if="instanceTestResults[inst.id]?.ok">{{ instanceTestResults[inst.id].serverVersion || 'Verified' }} <span class="pill green">Verified</span></template>
+                                        <template v-else-if="instanceTestResults[inst.id] && !instanceTestResults[inst.id].ok"><span class="pill danger">Failed</span></template>
+                                        <template v-else><span class="faint">Not tested</span></template>
+                                    </div>
+                                </div>
+                                <div class="metric">
+                                    <div class="metric-label">Latency</div>
+                                    <div class="metric-value">
+                                        <template v-if="instanceTestResults[inst.id]?.ok"><svg class="icon" style="color:var(--success)" aria-hidden="true"><use href="#i-activity"></use></svg> {{ instanceTestResults[inst.id].latencyMs }} ms</template>
+                                        <template v-else><span class="faint">—</span></template>
+                                    </div>
+                                </div>
+                                <div class="metric">
+                                    <div class="metric-label">Tool overrides</div>
+                                    <div class="metric-value">{{ (inst.disabled_tools || []).length }} disabled <span class="faint">/ {{ toolStatsFor(inst).active }} active</span></div>
+                                </div>
+                                <div class="metric">
+                                    <div class="metric-label">Last checked</div>
+                                    <div class="metric-value">
+                                        <template v-if="instanceTestResults[inst.id]"><svg class="icon" style="color:var(--faint)" aria-hidden="true"><use href="#i-clock"></use></svg> {{ instanceTestResults[inst.id].timeLabel }}</template>
+                                        <template v-else><span class="faint">Never</span></template>
+                                    </div>
+                                </div>
+                            </div>
+                            <div v-if="instanceTestResults[inst.id]" class="test-banner" :class="{ error: !instanceTestResults[inst.id].ok }" role="status">
+                                <svg v-if="instanceTestResults[inst.id].ok" class="icon" aria-hidden="true"><use href="#i-check"></use></svg>
+                                <svg v-else class="icon" aria-hidden="true"><use href="#i-alert"></use></svg>
+                                <span>{{ instanceTestResults[inst.id].message }}</span>
+                                <span class="test-time">{{ instanceTestResults[inst.id].timeLabel }}</span>
+                            </div>
+                        </article>
+                    </div>
+                    <div v-else class="empty panel">
+                        <h3>{{ instanceSearch || folderFilter ? 'No matching instances' : 'No instances yet' }}</h3>
+                        <p>{{ instanceSearch || folderFilter ? 'Try another search term or folder.' : 'Add your first Odoo connection to get started.' }}</p>
+                    </div>
+                    <div class="pager" v-if="instancePaged.total">
+                        <span class="muted text-sm">Showing {{ instancePaged.start }}-{{ instancePaged.end }} of {{ instancePaged.total }}</span>
+                        <div class="pager-controls">
+                            <select class="control" :value="pageSize" @change="setPageSize($event.target.value)" aria-label="Rows per page">
+                                <option :value="20">20 rows</option>
+                                <option :value="50">50 rows</option>
+                                <option :value="100">100 rows</option>
+                                <option :value="1000">Max (1000)</option>
+                            </select>
+                            <button type="button" class="btn ghost" :disabled="instancePaged.page <= 1" @click="setPage('instance', instancePaged.page - 1)">Previous</button>
+                            <span class="muted text-sm">Page {{ instancePaged.page }} / {{ instancePaged.pageCount }}</span>
+                            <button type="button" class="btn ghost" :disabled="instancePaged.page >= instancePaged.pageCount" @click="setPage('instance', instancePaged.page + 1)">Next</button>
+                        </div>
+                    </div>
+                </section>
+            </template>
+
+            <template v-else-if="activeView === 'folders'">
+                <section class="panel view-panel">
+                    <div class="section-head">
+                        <div>
+                            <h2 class="section-title">Folders</h2>
+                            <p class="section-sub">Group Odoo instances by project or environment. {{ ungroupedCount }} ungrouped.</p>
+                        </div>
+                        <span class="pill"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg> {{ (config.folders || []).length }} folders</span>
+                    </div>
+                    <div v-if="(config.folders || []).length" class="prompt-grid section-spacer">
+                        <article v-for="folder in config.folders || []" :key="folder.id" class="prompt-card">
+                            <div>
+                                <div class="folder-card-main">
+                                    <div class="icon-wrap violet"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg></div>
+                                    <h3>{{ folder.name }}</h3>
+                                </div>
+                                <p class="prompt-preview">{{ folder.description || 'No description' }}</p>
+                            </div>
+                            <div class="actions">
+                                <span class="pill">{{ folderCount(folder.id) }} instances</span>
+                                <button type="button" class="btn sm ghost" @click="openFolderModal(folder)">Edit</button>
+                                <button type="button" class="btn sm danger" @click="deleteFolder(folder.id)">Delete</button>
+                            </div>
+                        </article>
+                    </div>
+                    <div v-else class="empty panel">
+                        <h3>No folders yet</h3>
+                        <p>Create a folder to organize production, staging, and project instances.</p>
+                    </div>
+                </section>
+            </template>
+
+            <template v-else-if="activeView === 'tools'">
+                <section class="panel view-panel">
+                    <div class="section-head">
+                        <div>
+                            <h2 class="section-title">MCP tools</h2>
+                            <p class="section-sub">Enable or disable tools globally. Instances can add further restrictions.</p>
+                        </div>
+                        <span class="pill"><svg class="icon" aria-hidden="true"><use href="#i-tool"></use></svg> {{ toolsEnabled }} / {{ toolsTotal }} enabled</span>
+                    </div>
+                    <div class="tool-stats">
+                        <article class="stat"><span>All tools</span><strong>{{ toolsTotal }}</strong></article>
+                        <article class="stat"><span>Enabled</span><strong>{{ toolsEnabled }}</strong></article>
+                        <article class="stat"><span>Disabled</span><strong>{{ toolsDisabled }}</strong></article>
+                    </div>
+                    <div class="filter-row">
+                        <div class="control-shell">
+                            <span class="control-icon"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg></span>
+                            <input v-model="toolSearch" class="control has-icon" type="search" aria-label="Search tools" placeholder="Search tools by name, capability, or description…">
+                        </div>
+                        <div class="select-shell">
+                            <select v-model="toolCapability" class="control" aria-label="Filter by capability">
+                                <option value="all">All capabilities</option>
+                                <option v-for="capability in toolCapabilities" :key="capability" :value="capability">{{ capability }}</option>
+                            </select>
+                            <span class="select-chevron"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></span>
+                        </div>
+                    </div>
+                    <div class="tool-list">
+                        <article v-for="tool in toolPaged.items" :key="tool.name" class="tool-row">
+                            <div class="tool-icon"><svg class="icon" aria-hidden="true"><use :href="'#' + toolIconId(tool.capability)"></use></svg></div>
+                            <div class="tool-main">
+                                <h3>{{ tool.name }}</h3>
+                                <p>{{ tool.description }}</p>
+                            </div>
+                            <span class="badge" :class="tool.capability === 'read' ? 'read_only' : 'crud'">{{ tool.capability }}</span>
+                            <label class="toggle-switch" :class="{ on: tool.enabled }" :aria-label="tool.enabled ? 'Disable ' + tool.name : 'Enable ' + tool.name">
+                                <input type="checkbox" :checked="tool.enabled" @change="setToolEnabled(tool.name, $event.target.checked)">
+                                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                                <span class="toggle-text">{{ tool.enabled ? 'Enabled' : 'Disabled' }}</span>
+                            </label>
+                        </article>
+                    </div>
+                    <div v-if="!toolPaged.total" class="empty panel">
+                        <h3>No matching tools</h3>
+                        <p>Try another search term or capability.</p>
+                    </div>
+                    <div class="pager" v-if="toolPaged.total">
+                        <span class="muted text-sm">Showing {{ toolPaged.start }}-{{ toolPaged.end }} of {{ toolPaged.total }}</span>
+                        <div class="pager-controls">
+                            <select class="control" :value="pageSize" @change="setPageSize($event.target.value)" aria-label="Rows per page">
+                                <option :value="20">20 rows</option>
+                                <option :value="50">50 rows</option>
+                                <option :value="100">100 rows</option>
+                                <option :value="1000">Max (1000)</option>
+                            </select>
+                            <button type="button" class="btn ghost" :disabled="toolPaged.page <= 1" @click="setPage('tool', toolPaged.page - 1)">Previous</button>
+                            <span class="muted text-sm">Page {{ toolPaged.page }} / {{ toolPaged.pageCount }}</span>
+                            <button type="button" class="btn ghost" :disabled="toolPaged.page >= toolPaged.pageCount" @click="setPage('tool', toolPaged.page + 1)">Next</button>
+                        </div>
+                    </div>
+                </section>
+            </template>
+
+            <template v-else-if="activeView === 'prompts'">
+                <section class="panel view-panel">
+                    <div class="section-head">
+                        <div>
+                            <h2 class="section-title">AI prompts</h2>
+                            <p class="section-sub">Reusable instructions exposed through MCP.</p>
+                        </div>
+                        <span class="pill"><svg class="icon" aria-hidden="true"><use href="#i-spark"></use></svg> {{ promptPaged.total }} prompts</span>
+                    </div>
+                    <div v-if="promptPaged.total" class="prompt-grid section-spacer">
+                        <article v-for="p in promptPaged.items" :key="p.id" class="prompt-card">
+                            <div>
+                                <h3>{{ p.name }}</h3>
+                                <p class="prompt-preview">{{ p.content }}</p>
+                            </div>
+                            <div class="actions">
+                                <button type="button" class="btn sm ghost" @click="openPromptModal(p)">Edit</button>
+                                <button type="button" class="btn sm danger" @click="deletePrompt(p.id)">Delete</button>
+                            </div>
+                        </article>
+                    </div>
+                    <div v-else class="empty panel">
+                        <h3>No prompts yet</h3>
+                        <p>Create a reusable prompt for your MCP clients.</p>
+                    </div>
+                    <div class="pager" v-if="promptPaged.total">
+                        <span class="muted text-sm">Showing {{ promptPaged.start }}-{{ promptPaged.end }} of {{ promptPaged.total }}</span>
+                        <div class="pager-controls">
+                            <select class="control" :value="pageSize" @change="setPageSize($event.target.value)" aria-label="Rows per page">
+                                <option :value="20">20 rows</option>
+                                <option :value="50">50 rows</option>
+                                <option :value="100">100 rows</option>
+                                <option :value="1000">Max (1000)</option>
+                            </select>
+                            <button type="button" class="btn ghost" :disabled="promptPaged.page <= 1" @click="setPage('prompt', promptPaged.page - 1)">Previous</button>
+                            <span class="muted text-sm">Page {{ promptPaged.page }} / {{ promptPaged.pageCount }}</span>
+                            <button type="button" class="btn ghost" :disabled="promptPaged.page >= promptPaged.pageCount" @click="setPage('prompt', promptPaged.page + 1)">Next</button>
+                        </div>
+                    </div>
+                </section>
+            </template>
+
+            <template v-else-if="activeView === 'approvals'">
+                <section class="panel view-panel">
+                    <div class="section-head">
+                        <div>
+                            <h2 class="section-title">Approval inbox</h2>
+                            <p class="section-sub">Review high-risk mutations before they reach Odoo.</p>
+                        </div>
+                        <span class="pill" :class="pendingApprovalsCount ? 'amber' : 'green'">{{ pendingApprovalsCount }} pending</span>
+                    </div>
+                    <p v-if="approvalError" class="form-error form-feedback" role="alert">{{ approvalError }}</p>
+                    <div v-if="!approvalPaged.total" class="empty panel">
+                        <h3>No approval requests</h3>
+                        <p>High-risk mutation requests will appear here for review.</p>
+                    </div>
+                    <div v-else class="approval-list">
+                        <article v-for="approval in approvalPaged.items" :key="approval.id" class="approval-card" :class="{ pending: approval.state === 'pending' }">
+                            <div class="approval-head">
+                                <div class="approval-icon"><svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg></div>
+                                <div>
+                                    <h3 class="approval-title">{{ approvalTitle(approval) }}</h3>
+                                    <div class="approval-target">Instance: {{ approval.instance || 'default' }}</div>
+                                </div>
+                                <span class="pill" :class="riskClass(approval.risk_level)">{{ approval.risk_level || 'unknown' }} risk</span>
+                                <span class="pill" :class="approvalStateClass(approval.state)">{{ approval.state }}</span>
+                            </div>
+                            <div class="approval-details">
+                                <span class="detail-chip">{{ approval.model }}</span>
+                                <span class="detail-chip">{{ approvalRecordLabel(approval) }}</span>
+                                <span class="detail-chip">{{ approval.operation_class || 'mutation' }}</span>
+                            </div>
+                            <div v-if="approvalSummaryLines(approval).length || approval.risk_reason" class="approval-summary-lines">
+                                <div v-for="line in approvalSummaryLines(approval)" :key="line">{{ line }}</div>
+                                <div v-if="approval.risk_reason">Risk: {{ approval.risk_reason }}</div>
+                            </div>
+                            <div class="approval-meta">
+                                <svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg>
+                                <span>Requested by {{ approval.actor_subject || 'local' }}</span>
+                                <span>· Requested {{ formatTimestamp(approval.requested_at) }}</span>
+                                <span>· Expires {{ formatTimestamp(approval.expires_at) }}</span>
+                            </div>
+                            <div v-if="approval.state === 'pending'" class="approval-state-row">
+                                <span class="faint text-sm">Human decision required</span>
+                                <div class="approval-state-actions">
+                                    <button type="button" class="btn danger" :disabled="decidingApprovals[approval.id]" @click="rejectApproval(approval.id)">Reject</button>
+                                    <button type="button" class="btn primary" :disabled="decidingApprovals[approval.id]" @click="approveApproval(approval.id)">
+                                        <span v-if="decidingApprovals[approval.id]" class="spinner" aria-hidden="true"></span>
+                                        <svg v-else class="icon" aria-hidden="true"><use href="#i-check"></use></svg>
+                                        Approve
+                                    </button>
+                                </div>
+                            </div>
+                        </article>
+                    </div>
+                    <div class="pager" v-if="approvalPaged.total">
+                        <span class="muted text-sm">Showing {{ approvalPaged.start }}-{{ approvalPaged.end }} of {{ approvalPaged.total }}</span>
+                        <div class="pager-controls">
+                            <select class="control" :value="pageSize" @change="setPageSize($event.target.value)" aria-label="Rows per page">
+                                <option :value="20">20 rows</option>
+                                <option :value="50">50 rows</option>
+                                <option :value="100">100 rows</option>
+                                <option :value="1000">Max (1000)</option>
+                            </select>
+                            <button type="button" class="btn ghost" :disabled="approvalPaged.page <= 1" @click="setPage('approval', approvalPaged.page - 1)">Previous</button>
+                            <span class="muted text-sm">Page {{ approvalPaged.page }} / {{ approvalPaged.pageCount }}</span>
+                            <button type="button" class="btn ghost" :disabled="approvalPaged.page >= approvalPaged.pageCount" @click="setPage('approval', approvalPaged.page + 1)">Next</button>
+                        </div>
+                    </div>
+                </section>
+            </template>
+
+            <template v-else-if="activeView === 'profile'">
+                <div class="view-grid">
+                    <div class="left-col">
+                        <section class="panel profile-hero">
+                            <div class="profile-avatar">
+                                {{ userInitials }}
+                                <span class="badge-dot"></span>
+                            </div>
+                            <div class="profile-hero-copy">
+                                <h2 class="profile-name">{{ profileInfo.username || loginForm.username || 'admin' }}</h2>
+                                <div class="profile-meta">
+                                    <span class="pill violet"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg> Local administrator</span>
+                                    <span class="pill green"><span class="dot"></span> Session active</span>
+                                    <span class="pill">Credential source · {{ credentialSourceLabel }}</span>
+                                </div>
+                            </div>
+                            <div class="hero-meta">
+                                <span class="pill">v{{ serverVersion }}</span>
+                            </div>
+                        </section>
+
+                        <section class="panel card-pad">
+                            <div class="section-head">
+                                <div>
+                                    <h2 class="section-title">Change password</h2>
+                                    <p class="section-sub">Rotate the password used to sign in to this admin workspace.</p>
+                                </div>
+                                <span class="pill" :class="profileInfo.credential_source === 'stored' ? 'green' : 'violet'">{{ profileInfo.credential_source === 'stored' ? 'Stored locally' : 'Environment' }}</span>
+                            </div>
+                            <div class="profile-note">
+                                <svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg>
+                                <span>Passwords are stored as a salted hash in <strong>ui_credentials.json</strong> and never returned to the browser. A new password overrides <strong>ODOO_MCP_UI_PASSWORD</strong> on later starts; delete that file to revert.</span>
+                            </div>
+
+                            <form class="profile-form" @submit.prevent="changePassword">
+                                <label class="field">
+                                    <span class="field-label">Current password</span>
+                                    <div class="control-shell">
+                                        <span class="control-icon"><svg class="icon" aria-hidden="true"><use href="#i-key"></use></svg></span>
+                                        <input class="control has-icon has-suffix" :type="showCurrentPassword ? 'text' : 'password'" v-model="passwordForm.current" name="current-password" autocomplete="current-password" placeholder="Enter current password" required>
+                                        <button type="button" class="control-suffix" @click="showCurrentPassword = !showCurrentPassword" :aria-label="showCurrentPassword ? 'Hide current password' : 'Show current password'">
+                                            <svg class="icon" aria-hidden="true"><use :href="showCurrentPassword ? '#i-eye-off' : '#i-eye'"></use></svg>
+                                        </button>
+                                    </div>
+                                </label>
+
+                                <label class="field">
+                                    <span class="field-label">New password <span class="optional">12–256 characters</span></span>
+                                    <div class="control-shell">
+                                        <span class="control-icon"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg></span>
+                                        <input class="control has-icon has-suffix" :type="showNewPassword ? 'text' : 'password'" v-model="passwordForm.newPassword" name="new-password" autocomplete="new-password" minlength="12" maxlength="256" placeholder="Enter a new password" required>
+                                        <button type="button" class="control-suffix" @click="showNewPassword = !showNewPassword" :aria-label="showNewPassword ? 'Hide new password' : 'Show new password'">
+                                            <svg class="icon" aria-hidden="true"><use :href="showNewPassword ? '#i-eye-off' : '#i-eye'"></use></svg>
+                                        </button>
+                                    </div>
+                                    <div class="strength" aria-hidden="true">
+                                        <span v-for="step in 4" :key="step" :class="{ on: step <= passwordStrength.score }"></span>
+                                        <span class="strength-label" :class="{ weak: passwordStrength.weak }">{{ passwordStrength.label }}</span>
+                                    </div>
+                                </label>
+
+                                <label class="field">
+                                    <span class="field-label">Confirm new password</span>
+                                    <div class="control-shell">
+                                        <span class="control-icon"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg></span>
+                                        <input class="control has-icon has-suffix" :type="showConfirmPassword ? 'text' : 'password'" v-model="passwordForm.confirmPassword" name="confirm-password" autocomplete="new-password" placeholder="Repeat the new password" required>
+                                        <button type="button" class="control-suffix" @click="showConfirmPassword = !showConfirmPassword" :aria-label="showConfirmPassword ? 'Hide confirmed password' : 'Show confirmed password'">
+                                            <svg class="icon" aria-hidden="true"><use :href="showConfirmPassword ? '#i-eye-off' : '#i-eye'"></use></svg>
+                                        </button>
+                                    </div>
+                                    <span class="field-hint">Use a unique passphrase you do not reuse for other services.</span>
+                                </label>
+
+                                <div class="form-actions">
+                                    <span class="form-note"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg> Other local sessions are signed out after an update.</span>
+                                    <div class="right">
+                                        <button type="button" class="btn ghost" @click="resetPasswordForm" :disabled="updatingPassword">Clear</button>
+                                        <button type="submit" class="btn primary" :disabled="updatingPassword">
+                                            <span v-if="updatingPassword" class="spinner" aria-hidden="true"></span>
+                                            <svg v-else class="icon" aria-hidden="true"><use href="#i-check"></use></svg>
+                                            {{ updatingPassword ? 'Updating…' : 'Update password' }}
+                                        </button>
+                                    </div>
+                                </div>
+                            </form>
+                            <p v-if="passwordError" class="form-error form-feedback" role="alert">{{ passwordError }}</p>
+                            <p v-if="passwordMessage" class="form-success form-feedback" role="status">{{ passwordMessage }}</p>
+                        </section>
+                    </div>
+
+                    <aside class="side-col">
+                        <section class="panel card-pad">
+                            <div class="section-head">
+                                <div>
+                                    <h2 class="section-title">Session security</h2>
+                                    <p class="section-sub">Local admin surface protections.</p>
+                                </div>
+                                <span class="pill green"><span class="dot"></span> Protected</span>
+                            </div>
+                            <div class="security-list">
+                                <div class="security-row">
+                                    <div class="security-icon green"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg></div>
+                                    <div>
+                                        <div class="security-title">Session cookie</div>
+                                        <div class="security-sub">HttpOnly · SameSite=Strict</div>
+                                    </div>
+                                    <span class="security-value">HttpOnly</span>
+                                </div>
+                                <div class="security-row">
+                                    <div class="security-icon violet"><svg class="icon" aria-hidden="true"><use href="#i-globe"></use></svg></div>
+                                    <div>
+                                        <div class="security-title">UI bind address</div>
+                                        <div class="security-sub">Configured via ODOO_MCP_UI_BIND</div>
+                                    </div>
+                                    <span class="security-value" :title="uiBind">{{ uiBind }}</span>
+                                </div>
+                                <div class="security-row">
+                                    <div class="security-icon"><svg class="icon" aria-hidden="true"><use href="#i-activity"></use></svg></div>
+                                    <div>
+                                        <div class="security-title">Active sessions</div>
+                                        <div class="security-sub">Includes this browser session</div>
+                                    </div>
+                                    <span class="security-value">{{ profileInfo.active_sessions }}</span>
+                                </div>
+                                <div class="security-row">
+                                    <div class="security-icon violet"><svg class="icon" aria-hidden="true"><use href="#i-key"></use></svg></div>
+                                    <div>
+                                        <div class="security-title">Credential source</div>
+                                        <div class="security-sub">{{ credentialSourceSub }}</div>
+                                    </div>
+                                    <span class="security-value">{{ credentialSourceShort }}</span>
+                                </div>
+                            </div>
+                            <p v-if="sessionError" class="form-error form-feedback" role="alert">{{ sessionError }}</p>
+                            <div class="side-card-footer">
+                                <span class="faint text-sm">{{ activeSessionsLabel }}</span>
+                                <button type="button" class="btn sm danger" @click="revokeAllSessions" :disabled="revokingSessions">
+                                    <span v-if="revokingSessions" class="spinner" aria-hidden="true"></span>
+                                    <svg v-else class="icon" aria-hidden="true"><use href="#i-logout"></use></svg>
+                                    {{ revokingSessions ? 'Signing out…' : 'Sign out all' }}
+                                </button>
+                            </div>
+                        </section>
+
+                        <section class="panel card-pad">
+                            <div class="section-head">
+                                <div>
+                                    <h2 class="section-title">Workspace access</h2>
+                                    <p class="section-sub">Policy summary for the primary instance.</p>
+                                </div>
+                                <button type="button" class="btn sm ghost" @click="setView('instances')">Manage</button>
+                            </div>
+                            <template v-if="primaryInstance">
+                                <div class="access-row">
+                                    <div class="access-avatar">{{ instanceInitial(primaryInstance) }}</div>
+                                    <div class="access-copy">
+                                        <div class="access-name">{{ primaryInstance.name }}</div>
+                                        <div class="access-sub">{{ primaryInstance.db }} · {{ displayMode(getInstanceMode(primaryInstance)) }}</div>
+                                    </div>
+                                    <span class="pill access-badge" :class="{ green: primaryInstance.active }"><span v-if="primaryInstance.active" class="dot"></span> {{ primaryInstance.active ? 'Active' : 'Inactive' }}</span>
+                                </div>
+                                <div class="access-pills">
+                                    <span v-for="capability in primaryInstanceCapabilities" :key="capability" class="pill">{{ capability }}</span>
+                                    <span v-if="!primaryInstanceCapabilities.length" class="pill amber">No capabilities allowed</span>
+                                </div>
+                                <div class="side-card-footer">
+                                    <span class="faint text-sm">{{ toolStatsFor(primaryInstance).active }} of {{ toolStatsFor(primaryInstance).total }} tools active</span>
+                                    <button type="button" class="btn sm ghost" @click="setView('tools')">Tool surface <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg></button>
+                                </div>
+                            </template>
+                            <div v-else class="empty-panel">
+                                <div class="icon-wrap violet"><svg class="icon" aria-hidden="true"><use href="#i-server"></use></svg></div>
+                                <div>
+                                    <h3 class="empty-title">No instances yet</h3>
+                                    <p class="empty-text">Add an Odoo connection to review its access policy here.</p>
+                                </div>
+                            </div>
+                        </section>
+                    </aside>
+                </div>
+            </template>
         </main>
 
-        <div v-if="showInstanceModal" class="modal-backdrop" @click.self="showInstanceModal = false">
-            <form @submit.prevent="saveInstance" class="panel modal-card">
-                <div class="modal-heading"><div><p class="eyebrow">Connection</p><h2>{{ newInstance.id ? 'Edit instance' : 'Add instance' }}</h2></div><button type="button" @click="showInstanceModal = false" class="icon-button">×</button></div>
-                <div class="form-grid">
-                    <label class="field full"><span>Instance name</span><input v-model.trim="newInstance.name" placeholder="Production Odoo" required></label>
-                    <label class="field full"><span>Folder</span><select v-model="newInstance.folder_id"><option value="">Ungrouped</option><option v-for="folder in config.folders || []" :key="folder.id" :value="folder.id">{{ folder.name }} ({{ folderCount(folder.id) }})</option></select></label>
-                    <label class="field full"><span>Odoo URL</span><input v-model.trim="newInstance.url" type="url" placeholder="https://example.odoo.com" required></label>
-                    <label class="field"><span>Database</span><input v-model.trim="newInstance.db" required></label>
-                    <label class="field"><span>Username</span><input v-model.trim="newInstance.username" autocomplete="username" required></label>
-                    <label class="field full"><span>Credential source</span><select v-model="newInstance.credential_source"><option value="environment">Environment variable (recommended)</option><option value="inline">Inline secret (legacy)</option></select></label>
-                    <label class="field full"><span>RPC transport</span><select v-model="newInstance.rpc_transport"><option value="auto">Auto (JSON-2 for Odoo 19+)</option><option value="jsonrpc">JSON-RPC (legacy compatibility)</option><option value="json2">JSON-2 (API key)</option></select><small>JSON-2 requires an API key with the rpc scope.</small></label>
-                    <label v-if="newInstance.credential_source === 'environment'" class="field full"><span>Environment variable</span><input v-model.trim="newInstance.password_env" placeholder="ODOO_PASSWORD" required><small>Only the variable name is stored. Restart the server after changing it.</small></label>
-                    <label v-else class="field full"><span>Password / API key</span><input v-model="newInstance.password" type="password" autocomplete="new-password" :placeholder="newInstance.id && !newInstance.password_env ? 'Leave blank to keep current secret' : 'Required'" :required="!newInstance.id || !!newInstance.password_env"><small v-if="newInstance.id && newInstance.has_password">A secret is already configured.</small><small class="warning-text">Inline credentials are retained only for migration compatibility.</small></label>
-                    <div class="field full"><span>Instance tool overrides</span><small>{{ toolStatsFor(newInstance).active }} active / {{ toolStatsFor(newInstance).disabled }} disabled / {{ toolStatsFor(newInstance).total }} total tools</small><div class="tool-override-list"><label v-for="tool in tools" :key="'instance-tool-' + tool.name" class="check-row"><input type="checkbox" :checked="newInstance.disabled_tools.includes(tool.name)" @change="toggleInstanceTool(tool.name)"><span>{{ tool.name }}</span></label></div><small>Checked tools are disabled for this instance, even when enabled globally.</small></div>
-                    <label class="field full"><span>Authorization system</span><select v-model="newInstance.policy_enabled"><option :value="false">Legacy mode (compatible)</option><option :value="true">Capability policy (default deny)</option></select></label>
-                    <label v-if="!newInstance.policy_enabled" class="field full"><span>Tool access</span><select v-model="newInstance.mode"><option value="inherit">Inherit global default</option><option value="crud">Full CRUD access</option><option value="read_only">Read only</option></select></label>
-                    <div v-else class="field full"><span>Instance capabilities</span><div class="capability-columns"><fieldset><legend>Allow</legend><label v-for="capability in capabilities" :key="'allow-' + capability" class="check-row"><input type="checkbox" :checked="newInstance.capability_allow.includes(capability)" @change="toggleCapability('capability_allow', capability)"><span>{{ capability }}</span></label></fieldset><fieldset><legend>Deny</legend><label v-for="capability in capabilities" :key="'deny-' + capability" class="check-row"><input type="checkbox" :checked="newInstance.capability_deny.includes(capability)" @change="toggleCapability('capability_deny', capability)"><span>{{ capability }}</span></label></fieldset></div><small>Unmatched capabilities are denied when capability policy is enabled.</small></div>
-                    <label v-if="newInstance.policy_enabled" class="field full"><span>Scoped policy (advanced JSON)</span><textarea v-model="newInstance.scoped_policy_json" class="policy-editor" rows="12" spellcheck="false"></textarea><small>Configure <code>models</code> and <code>operations</code>. Model rules may contain capability <code>allow</code>/<code>deny</code>, field rules, and method decisions.</small></label>
-                    <div v-if="newInstance.policy_enabled" class="policy-warning full"><strong>Default deny is active</strong><p>Any request without a matching allow rule will be rejected. More-specific field, method, operation, and model rules take precedence.</p><label v-if="!newInstance.capability_allow.length && !newInstance.capability_deny.length" class="check-row"><input v-model="newInstance.confirm_empty_policy" type="checkbox"><span>I understand an empty policy can deny all operations.</span></label></div>
+        <div v-if="showInstanceModal" class="modal-backdrop" @click.self="closeInstanceModal">
+            <form @submit.prevent="saveInstance" class="modal-card" role="dialog" aria-modal="true" aria-labelledby="instance-modal-title" @keydown.esc="closeInstanceModal">
+                <header class="modal-header">
+                    <div class="modal-header-icon"><svg class="icon" aria-hidden="true"><use href="#i-server"></use></svg></div>
+                    <div class="modal-header-copy">
+                        <div class="eyebrow">{{ newInstance.id ? 'Connection' : 'New connection' }}</div>
+                        <h2 id="instance-modal-title">{{ newInstance.id ? 'Edit Odoo instance' : 'Add Odoo instance' }}</h2>
+                        <p>{{ newInstance.id ? 'Update connection details, credentials, and access policy for this workspace.' : 'Connect an Odoo workspace. You can test the connection before saving.' }}</p>
+                    </div>
+                    <div class="modal-header-meta">
+                        <span class="pill" :class="instanceFormStatus.cls"><span v-if="instanceFormStatus.dot" class="dot"></span>{{ instanceFormStatus.label }}</span>
+                        <button type="button" class="modal-close" @click="closeInstanceModal" aria-label="Close instance form">
+                            <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+                        </button>
+                    </div>
+                </header>
+
+                <div class="modal-body">
+                    <div class="modal-section-kicker">Connection</div>
+                    <div class="form-grid">
+                        <label class="field">
+                            <span class="field-label">Instance name</span>
+                            <input ref="instanceNameInput" class="control" v-model.trim="newInstance.name" placeholder="Production Odoo" autocomplete="off" required>
+                        </label>
+                        <label class="field">
+                            <span class="field-label">Folder <span class="optional">Optional</span></span>
+                            <div class="select-shell">
+                                <select class="control" v-model="newInstance.folder_id">
+                                    <option value="">Ungrouped</option>
+                                    <option v-for="folder in config.folders || []" :key="folder.id" :value="folder.id">{{ folder.name }} ({{ folderCount(folder.id) }})</option>
+                                </select>
+                                <span class="select-chevron"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></span>
+                            </div>
+                        </label>
+
+                        <label class="field full">
+                            <span class="field-label">Odoo URL</span>
+                            <div class="control-shell">
+                                <span class="control-icon"><svg class="icon" aria-hidden="true"><use href="#i-link"></use></svg></span>
+                                <input class="control has-icon" v-model.trim="newInstance.url" type="url" placeholder="https://example.odoo.com" autocomplete="url" required>
+                            </div>
+                            <span class="field-hint">Must start with <strong>https://</strong> or <strong>http://</strong>. Used for JSON-RPC or JSON-2 requests.</span>
+                        </label>
+
+                        <label class="field">
+                            <span class="field-label">Database</span>
+                            <div class="control-shell">
+                                <span class="control-icon"><svg class="icon" aria-hidden="true"><use href="#i-database"></use></svg></span>
+                                <input class="control has-icon" v-model.trim="newInstance.db" placeholder="database_name" autocomplete="off" required>
+                            </div>
+                        </label>
+                        <label class="field">
+                            <span class="field-label">Username</span>
+                            <div class="control-shell">
+                                <span class="control-icon"><svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg></span>
+                                <input class="control has-icon" v-model.trim="newInstance.username" placeholder="admin" autocomplete="username" required>
+                            </div>
+                        </label>
+
+                        <div class="field full">
+                            <span class="field-label">Credential source <span class="optional">{{ newInstance.credential_source === 'environment' ? 'Recommended' : 'Legacy compatibility' }}</span></span>
+                            <div class="segmented" role="group" aria-label="Credential source">
+                                <button type="button" class="seg-option" :class="{ active: newInstance.credential_source === 'environment' }" :aria-pressed="newInstance.credential_source === 'environment' ? 'true' : 'false'" @click="newInstance.credential_source = 'environment'">
+                                    <svg class="icon" aria-hidden="true"><use href="#i-key"></use></svg>
+                                    Environment variable
+                                </button>
+                                <button type="button" class="seg-option" :class="{ active: newInstance.credential_source === 'inline' }" :aria-pressed="newInstance.credential_source === 'inline' ? 'true' : 'false'" @click="newInstance.credential_source = 'inline'">
+                                    <svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>
+                                    Inline secret
+                                </button>
+                            </div>
+                            <div class="seg-caption">
+                                <span class="mini-tag" :class="{ green: newInstance.credential_source === 'environment' }"><svg class="icon" style="width:10px;height:10px" aria-hidden="true"><use href="#i-check"></use></svg> {{ newInstance.credential_source === 'environment' ? 'Recommended' : 'Legacy' }}</span>
+                                <span class="mini-tag">{{ newInstance.credential_source === 'environment' ? 'Secrets stay out of config.json' : 'Migrate to environment variables when possible' }}</span>
+                            </div>
+                        </div>
+
+                        <label v-if="newInstance.credential_source === 'environment'" class="field">
+                            <span class="field-label">Environment variable</span>
+                            <div class="control-shell">
+                                <span class="control-icon"><svg class="icon" aria-hidden="true"><use href="#i-key"></use></svg></span>
+                                <input class="control has-icon" v-model.trim="newInstance.password_env" placeholder="ODOO_PASSWORD" autocomplete="off" required>
+                            </div>
+                            <span class="field-hint">Only the variable name is stored. Restart the server after changing it.</span>
+                        </label>
+                        <label v-else class="field">
+                            <span class="field-label">Password / API key <span v-if="newInstance.id && newInstance.has_password" class="optional">Saved</span></span>
+                            <div class="control-shell">
+                                <span class="control-icon"><svg class="icon" aria-hidden="true"><use href="#i-key"></use></svg></span>
+                                <input class="control has-icon has-suffix" v-model="newInstance.password" :type="showInstancePassword ? 'text' : 'password'" autocomplete="new-password" :placeholder="newInstance.id && newInstance.has_password ? 'Leave blank to keep current secret' : 'Required'" :required="!newInstance.id || !!newInstance.password_env">
+                                <button type="button" class="control-suffix" @click="showInstancePassword = !showInstancePassword" :aria-label="showInstancePassword ? 'Hide password' : 'Show password'">
+                                    <svg class="icon" aria-hidden="true"><use :href="showInstancePassword ? '#i-eye-off' : '#i-eye'"></use></svg>
+                                </button>
+                            </div>
+                            <span v-if="newInstance.id && newInstance.has_password" class="field-hint">A secret is already configured; leave blank to keep it.</span>
+                            <span v-else class="field-hint warning-text">Inline credentials are retained only for migration compatibility.</span>
+                        </label>
+
+                        <label class="field">
+                            <span class="field-label">RPC transport</span>
+                            <div class="select-shell">
+                                <select class="control" v-model="newInstance.rpc_transport">
+                                    <option value="auto">Auto — JSON-2 for Odoo 19+</option>
+                                    <option value="jsonrpc">JSON-RPC — legacy compatibility</option>
+                                    <option value="json2">JSON-2 — API key</option>
+                                </select>
+                                <span class="select-chevron"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></span>
+                            </div>
+                            <span class="field-hint">Auto detects the Odoo version and falls back to JSON-RPC when needed.</span>
+                        </label>
+                    </div>
+
+                    <div class="modal-section-kicker spaced">Access &amp; guardrails</div>
+                    <div class="form-grid">
+                        <div class="field full">
+                            <span class="field-label">Authorization system</span>
+                            <div class="segmented" role="group" aria-label="Authorization system">
+                                <button type="button" class="seg-option" :class="{ active: !newInstance.policy_enabled }" :aria-pressed="!newInstance.policy_enabled ? 'true' : 'false'" @click="setPolicyEnabled(false)">Legacy mode (compatible)</button>
+                                <button type="button" class="seg-option" :class="{ active: newInstance.policy_enabled }" :aria-pressed="newInstance.policy_enabled ? 'true' : 'false'" @click="setPolicyEnabled(true)">
+                                    <svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg>
+                                    Capability policy
+                                </button>
+                            </div>
+                            <span class="field-hint">Capability policy uses default deny. Legacy mode maps read-only or CRUD access for compatibility.</span>
+                        </div>
+
+                        <template v-if="newInstance.policy_enabled">
+                            <div class="field full">
+                                <span class="field-label">Instance capabilities <span class="optional">Default deny · unmatched capabilities are rejected</span></span>
+                                <div class="capability-groups">
+                                    <div>
+                                        <span class="cap-group-title">Allow</span>
+                                        <div class="cap-grid">
+                                            <label v-for="capability in capabilities" :key="'allow-' + capability" class="cap-chip" :class="{ checked: newInstance.capability_allow.includes(capability) }">
+                                                <input type="checkbox" :checked="newInstance.capability_allow.includes(capability)" @change="toggleCapability('capability_allow', capability)">
+                                                <span class="cap-box"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></span>
+                                                {{ capability }}
+                                            </label>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <span class="cap-group-title">Deny</span>
+                                        <div class="cap-grid">
+                                            <label v-for="capability in capabilities" :key="'deny-' + capability" class="cap-chip deny" :class="{ checked: newInstance.capability_deny.includes(capability) }">
+                                                <input type="checkbox" :checked="newInstance.capability_deny.includes(capability)" @change="toggleCapability('capability_deny', capability)">
+                                                <span class="cap-box"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></span>
+                                                {{ capability }}
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+                                <span class="field-hint">Allow and deny are mutually exclusive for each capability. Anything unmatched is denied.</span>
+                            </div>
+
+                            <div class="field full">
+                                <div class="fold-rows">
+                                    <button type="button" class="fold-row" :class="{ open: instanceFold.policy }" :aria-expanded="instanceFold.policy ? 'true' : 'false'" @click="instanceFold.policy = !instanceFold.policy">
+                                        <span class="fold-label"><svg class="icon" aria-hidden="true"><use href="#i-bolt"></use></svg> Scoped policy</span>
+                                        <span class="fold-value"><span>models, operations, fields &amp; methods</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></span>
+                                    </button>
+                                    <div v-if="instanceFold.policy" class="fold-body">
+                                        <span class="field-label">Scoped policy (advanced JSON)</span>
+                                        <textarea class="control policy-editor" v-model="newInstance.scoped_policy_json" rows="12" spellcheck="false" aria-label="Scoped policy JSON"></textarea>
+                                        <span class="field-hint">Configure <strong>models</strong> and <strong>operations</strong>. Model rules may contain capability <strong>allow</strong>/<strong>deny</strong>, field rules, and method decisions.</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="field full policy-warning">
+                                <strong>Default deny is active</strong>
+                                <p>Any request without a matching allow rule will be rejected. More-specific field, method, operation, and model rules take precedence.</p>
+                                <label v-if="!newInstance.capability_allow.length && !newInstance.capability_deny.length" class="check-row">
+                                    <input v-model="newInstance.confirm_empty_policy" type="checkbox">
+                                    <span>I understand an empty policy can deny all operations.</span>
+                                </label>
+                            </div>
+                        </template>
+
+                        <div class="field full">
+                            <div class="fold-rows">
+                                <button type="button" class="fold-row" :class="{ open: instanceFold.tools }" :aria-expanded="instanceFold.tools ? 'true' : 'false'" @click="instanceFold.tools = !instanceFold.tools">
+                                    <span class="fold-label"><svg class="icon" aria-hidden="true"><use href="#i-sliders"></use></svg> Instance tool overrides</span>
+                                    <span class="fold-value"><span>{{ toolStatsFor(newInstance).active }} active · {{ toolStatsFor(newInstance).disabled }} disabled</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></span>
+                                </button>
+                                <div v-if="instanceFold.tools" class="fold-body">
+                                    <span class="field-hint">Checked tools are disabled for this instance, even when enabled globally.</span>
+                                    <div class="tool-override-list">
+                                        <label v-for="tool in tools" :key="'instance-tool-' + tool.name" class="check-row">
+                                            <input type="checkbox" :checked="newInstance.disabled_tools.includes(tool.name)" @change="toggleInstanceTool(tool.name)">
+                                            <span><code>{{ tool.name }}</code></span>
+                                        </label>
+                                        <span v-if="!tools.length" class="faint text-sm">No tools available.</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div v-if="testingConnection" class="test-banner neutral modal-banner" role="status">
+                        <svg class="icon" aria-hidden="true"><use href="#i-plug"></use></svg>
+                        <span>Testing connection…</span>
+                    </div>
+                    <div v-else-if="connectionTest" class="test-banner modal-banner" :class="{ error: !connectionTest.ok }" role="status">
+                        <svg v-if="connectionTest.ok" class="icon" aria-hidden="true"><use href="#i-check"></use></svg>
+                        <svg v-else class="icon" aria-hidden="true"><use href="#i-alert"></use></svg>
+                        <span>{{ connectionTest.message }}</span>
+                        <span v-if="connectionTest.ok" class="test-time">{{ connectionTest.serverVersion ? 'Odoo ' + connectionTest.serverVersion + ' · ' : '' }}{{ connectionTest.latencyMs }} ms</span>
+                    </div>
+                    <div v-else class="test-banner neutral modal-banner" role="status">
+                        <svg class="icon" aria-hidden="true"><use href="#i-plug"></use></svg>
+                        <span>Connection check not run yet — test before saving.</span>
+                    </div>
+                    <p v-if="formError" class="form-error form-feedback" role="alert">{{ formError }}</p>
                 </div>
-                <p v-if="formError" class="text-red-400 text-sm mt-4">{{ formError }}</p>
-                <p v-if="connectionTest" :class="connectionTest.ok ? 'connection-success text-sm mt-4' : 'text-red-400 text-sm mt-4'" role="status">{{ connectionTest.message }}</p>
-                <div class="modal-actions"><button type="button" @click="showInstanceModal = false" class="button ghost">Cancel</button><button type="button" @click="testInstanceConnection" class="button ghost" :disabled="testingConnection">{{ testingConnection ? 'Testing…' : 'Test connection' }}</button><button class="button primary">Save instance</button></div>
+
+                <footer class="modal-footer">
+                    <span class="footer-note"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg> Secrets are never returned to the browser.</span>
+                    <div class="modal-actions">
+                        <button type="button" class="btn ghost" @click="closeInstanceModal" :disabled="savingInstance">Cancel</button>
+                        <button type="button" class="btn good" @click="testInstanceConnection" :disabled="testingConnection">
+                            <span v-if="testingConnection" class="spinner" aria-hidden="true"></span>
+                            <svg v-else class="icon" aria-hidden="true"><use href="#i-plug"></use></svg>
+                            {{ testingConnection ? 'Testing…' : 'Test connection' }}
+                        </button>
+                        <button type="submit" class="btn primary" :disabled="savingInstance">
+                            <span v-if="savingInstance" class="spinner" aria-hidden="true"></span>
+                            {{ savingInstance ? 'Saving…' : (newInstance.id ? 'Save changes' : 'Connect instance') }}
+                        </button>
+                    </div>
+                </footer>
             </form>
         </div>
 
         <div v-if="showFolderModal" class="modal-backdrop" @click.self="showFolderModal = false">
-            <form @submit.prevent="saveFolder" class="panel modal-card">
-                <div class="modal-heading"><div><p class="eyebrow">Workspace</p><h2>{{ newFolder.id ? 'Edit folder' : 'Add folder' }}</h2></div><button type="button" @click="showFolderModal = false" class="icon-button">×</button></div>
-                <label class="field mt-4"><span>Folder name</span><input v-model.trim="newFolder.name" placeholder="Production" required></label>
-                <label class="field mt-4"><span>Description</span><textarea v-model.trim="newFolder.description" rows="3" placeholder="Optional notes"></textarea></label>
-                <p v-if="formError" class="text-red-400 text-sm mt-4">{{ formError }}</p>
-                <div class="modal-actions"><button type="button" @click="showFolderModal = false" class="button ghost">Cancel</button><button class="button primary">Save folder</button></div>
+            <form @submit.prevent="saveFolder" class="modal-card compact" role="dialog" aria-modal="true" aria-labelledby="folder-modal-title" @keydown.esc="showFolderModal = false">
+                <header class="modal-header">
+                    <div class="modal-header-icon"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg></div>
+                    <div class="modal-header-copy">
+                        <div class="eyebrow">Workspace</div>
+                        <h2 id="folder-modal-title">{{ newFolder.id ? 'Edit folder' : 'Add folder' }}</h2>
+                        <p>{{ newFolder.id ? 'Rename this folder or update its notes.' : 'Group Odoo instances by project, client, or environment.' }}</p>
+                    </div>
+                    <div class="modal-header-meta">
+                        <button type="button" class="modal-close" @click="showFolderModal = false" aria-label="Close folder form">
+                            <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+                        </button>
+                    </div>
+                </header>
+                <div class="compact-body">
+                    <label class="field">
+                        <span class="field-label">Folder name</span>
+                        <input ref="folderNameInput" class="control" v-model.trim="newFolder.name" placeholder="Production" required>
+                    </label>
+                    <label class="field">
+                        <span class="field-label">Description <span class="optional">Optional</span></span>
+                        <textarea class="control" v-model.trim="newFolder.description" rows="3" placeholder="Optional notes"></textarea>
+                    </label>
+                    <p v-if="formError" class="form-error form-feedback" role="alert">{{ formError }}</p>
+                </div>
+                <footer class="modal-footer">
+                    <span class="footer-note"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg> Instances become ungrouped when a folder is deleted.</span>
+                    <div class="modal-actions">
+                        <button type="button" class="btn ghost" @click="showFolderModal = false">Cancel</button>
+                        <button type="submit" class="btn primary">Save folder</button>
+                    </div>
+                </footer>
             </form>
         </div>
 
         <div v-if="showPromptModal" class="modal-backdrop" @click.self="showPromptModal = false">
-            <form @submit.prevent="savePrompt" class="panel modal-card">
-                <div class="modal-heading"><div><p class="eyebrow">Reusable instruction</p><h2>{{ newPrompt.id ? 'Edit prompt' : 'Add prompt' }}</h2></div><button type="button" @click="showPromptModal = false" class="icon-button">×</button></div>
-                <label class="field"><span>Prompt name</span><input v-model.trim="newPrompt.name" required></label>
-                <label class="field mt-4"><span>Prompt content</span><textarea v-model.trim="newPrompt.content" rows="8" required></textarea></label>
-                <p v-if="formError" class="text-red-400 text-sm mt-4">{{ formError }}</p>
-                <div class="modal-actions"><button type="button" @click="showPromptModal = false" class="button ghost">Cancel</button><button class="button primary">Save prompt</button></div>
+            <form @submit.prevent="savePrompt" class="modal-card compact" role="dialog" aria-modal="true" aria-labelledby="prompt-modal-title" @keydown.esc="showPromptModal = false">
+                <header class="modal-header">
+                    <div class="modal-header-icon"><svg class="icon" aria-hidden="true"><use href="#i-spark"></use></svg></div>
+                    <div class="modal-header-copy">
+                        <div class="eyebrow">Reusable instruction</div>
+                        <h2 id="prompt-modal-title">{{ newPrompt.id ? 'Edit prompt' : 'Add prompt' }}</h2>
+                        <p>Save instructions that your MCP clients can load on demand.</p>
+                    </div>
+                    <div class="modal-header-meta">
+                        <button type="button" class="modal-close" @click="showPromptModal = false" aria-label="Close prompt form">
+                            <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+                        </button>
+                    </div>
+                </header>
+                <div class="compact-body">
+                    <label class="field">
+                        <span class="field-label">Prompt name</span>
+                        <input ref="promptNameInput" class="control" v-model.trim="newPrompt.name" placeholder="Month-end close checklist" required>
+                    </label>
+                    <label class="field">
+                        <span class="field-label">Prompt content</span>
+                        <textarea class="control" v-model.trim="newPrompt.content" rows="8" placeholder="Write the reusable instruction…" required></textarea>
+                    </label>
+                    <p v-if="formError" class="form-error form-feedback" role="alert">{{ formError }}</p>
+                </div>
+                <footer class="modal-footer">
+                    <span class="footer-note"><svg class="icon" aria-hidden="true"><use href="#i-spark"></use></svg> Prompts are exposed as MCP resources.</span>
+                    <div class="modal-actions">
+                        <button type="button" class="btn ghost" @click="showPromptModal = false">Cancel</button>
+                        <button type="submit" class="btn primary">Save prompt</button>
+                    </div>
+                </footer>
             </form>
         </div>
-    </template>
+    </div>
 </div>
 </body>
 </html>

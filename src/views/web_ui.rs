@@ -989,6 +989,54 @@ mod tests {
         }
     }
 
+    #[test]
+    fn configuration_ui_exposes_workspace_shell_and_profile_controls() {
+        let html = include_str!("index.html");
+        let javascript = include_str!("app.js");
+
+        for control in [
+            "admin-shell",
+            "sidebar-collapsed",
+            "mobile-bar",
+            "Open navigation",
+            "Collapse sidebar",
+            "Workspace",
+            "Change password",
+            "Current password",
+            "New password",
+            "Confirm new password",
+            "Update password",
+            "Sign out all",
+            "Requested by",
+        ] {
+            assert!(html.contains(control), "missing UI control: {control}");
+        }
+        assert!(
+            javascript.contains("Administrator profile"),
+            "missing UI view: Administrator profile"
+        );
+        for behavior in [
+            "/api/profile",
+            "/api/profile/password",
+            "/api/profile/sessions",
+            "changePassword",
+            "revokeAllSessions",
+            "profileInfo",
+            "sidebarCollapsed",
+            "mobileNavOpen",
+            "toggleSidebar",
+            "passwordStrength",
+            "current_password",
+            "new_password",
+            "authGeneration",
+        ] {
+            assert!(
+                javascript.contains(behavior),
+                "missing UI behavior: {behavior}"
+            );
+        }
+    }
+
     fn connection_test_request(password: &str) -> TestConnectionRequest {
         TestConnectionRequest {
             id: Some("prod".to_string()),

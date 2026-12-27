@@ -33,7 +33,7 @@ A high-performance, secure Model Context Protocol (MCP) server built in Rust for
     - Set a **Global Default Mode** (`crud` or `read_only`) that applies to all instances by default.
     - **Override per instance**: each instance can be set to `crud`, `read_only`, or `inherit` (from global).
     - Or use a **custom `allowed_tools` list** for fine-grained control.
-- **Web Configuration UI**: Modern dark/light mode interface at `http://localhost:3333` to manage instances, permissions, and AI prompts — no config file editing needed.
+- **Web Configuration UI**: Responsive dark/light admin workspace at `http://localhost:3333` with overview, instances, folders, tools, prompts, approvals, and profile views, collapsible sidebar, and mobile navigation — no config file editing needed.
 - **Protocol Version 2025-11-25**: Built on the latest stable MCP specification.
 
 ## 📸 Screenshots
@@ -46,7 +46,7 @@ The configuration dashboard is protected by the administrator credentials suppli
 
 ### Configuration Dashboard
 
-The responsive workspace summarizes total and active instances, shows the server version, supports instance search, and provides global and per-instance access controls. Connection secrets are never returned to the browser after they are saved.
+The responsive workspace provides an overview of instances, tool enablement, default access, and pending approvals, with a collapsible sidebar and mobile navigation for focused instances, folders, tools, prompts, approvals, and profile views. Instance search and global and per-instance access controls remain available, and connection secrets are never returned to the browser after they are saved.
 
 ![Odoo MCP administration dashboard showing instance totals, search, access modes, status, and actions](assets/dashboard-admin-mcp.png)
 
