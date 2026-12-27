@@ -19,6 +19,8 @@ createApp({
         const showFolderModal = ref(false);
         const testingConnection = ref(false);
         const connectionTest = ref(null);
+        const testingInstances = ref({});
+        const instanceTestResults = ref({});
         const newInstance = ref({});
         const newPrompt = ref({});
         const newFolder = ref({});
@@ -111,6 +113,7 @@ createApp({
             const response = await api('/api/config');
             if (!response.ok) return;
             config.value = await response.json();
+            instanceTestResults.value = {};
             await fetchApprovals();
             await fetchTools();
             authenticated.value = true;
@@ -251,6 +254,49 @@ createApp({
             }
         }
 
+        function instanceTestPayload(instance) {
+            return {
+                id: instance.id || null,
+                url: String(instance.url || '').trim(),
+                db: String(instance.db || '').trim(),
+                username: String(instance.username || '').trim(),
+                rpc_transport: instance.rpc_transport || 'auto',
+                password: '',
+                password_env: instance.password_env || null
+            };
+        }
+
+        async function testSavedInstance(instance) {
+            if (testingInstances.value[instance.id]) return;
+            testingInstances.value = { ...testingInstances.value, [instance.id]: true };
+            const pendingResults = { ...instanceTestResults.value };
+            delete pendingResults[instance.id];
+            instanceTestResults.value = pendingResults;
+            try {
+                const response = await api('/api/instances/test', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(instanceTestPayload(instance))
+                });
+                const data = await response.json().catch(() => ({}));
+                instanceTestResults.value = {
+                    ...instanceTestResults.value,
+                    [instance.id]: data.ok
+                        ? { ok: true, message: `${data.message} (${data.latency_ms} ms)` }
+                        : { ok: false, message: data.error?.message || 'Connection test failed.' }
+                };
+            } catch (_) {
+                instanceTestResults.value = {
+                    ...instanceTestResults.value,
+                    [instance.id]: { ok: false, message: 'Connection test failed.' }
+                };
+            } finally {
+                const testing = { ...testingInstances.value };
+                delete testing[instance.id];
+                testingInstances.value = testing;
+            }
+        }
+
         async function saveInstance() {
             formError.value = '';
             const payload = { ...newInstance.value };
@@ -343,6 +389,6 @@ createApp({
         function toggleDarkMode() { isDark.value = !isDark.value; localStorage.setItem('theme', isDark.value ? 'dark' : 'light'); document.documentElement.classList.toggle('light', !isDark.value); }
 
         onMounted(() => { document.documentElement.classList.toggle('light', !isDark.value); fetchVersion(); fetchConfig(); });
-        return { isDark, authenticated, loginForm, loginError, formError, config, approvals, tools, serverVersion, instanceSearch, toolSearch, toolCapability, toolCapabilities, filteredTools, pageSize, instancePage, toolPage, promptPage, approvalPage, instancePaged, toolPaged, promptPaged, approvalPaged, toolsTotal, toolsEnabled, toolsDisabled, folderCount, ungroupedCount, toolStatsFor, setPage, setPageSize, activeCount, filteredInstances, showInstanceModal, showPromptModal, showFolderModal, testingConnection, connectionTest, newInstance, newPrompt, newFolder, folderFilter, foldersById, getFolderName, capabilities, login, logout, openInstanceModal, testInstanceConnection, openPromptModal, openFolderModal, saveInstance, saveFolder, deleteFolder, savePrompt, deleteInstance, deletePrompt, toggleActive, updateGlobalMode, getInstanceMode, displayMode, toggleCapability, toggleDarkMode, approveApproval, rejectApproval, approvalSummaryLines, setToolEnabled, toggleInstanceTool };
+        return { isDark, authenticated, loginForm, loginError, formError, config, approvals, tools, serverVersion, instanceSearch, toolSearch, toolCapability, toolCapabilities, filteredTools, pageSize, instancePage, toolPage, promptPage, approvalPage, instancePaged, toolPaged, promptPaged, approvalPaged, toolsTotal, toolsEnabled, toolsDisabled, folderCount, ungroupedCount, toolStatsFor, setPage, setPageSize, activeCount, filteredInstances, showInstanceModal, showPromptModal, showFolderModal, testingConnection, connectionTest, testingInstances, instanceTestResults, newInstance, newPrompt, newFolder, folderFilter, foldersById, getFolderName, capabilities, login, logout, openInstanceModal, testInstanceConnection, testSavedInstance, openPromptModal, openFolderModal, saveInstance, saveFolder, deleteFolder, savePrompt, deleteInstance, deletePrompt, toggleActive, updateGlobalMode, getInstanceMode, displayMode, toggleCapability, toggleDarkMode, approveApproval, rejectApproval, approvalSummaryLines, setToolEnabled, toggleInstanceTool };
     }
 }).mount('#app');

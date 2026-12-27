@@ -17,3 +17,4 @@
 @media(max-width:640px){.tool-stats{grid-template-columns:1fr}.tool-row{grid-template-columns:1fr auto}.tool-main{grid-column:1/-1}}
 .instance-main .tool-summary{margin-top:4px;font-size:12px}
 .connection-success{color:#34d399}
+.instance-row .actions{flex-wrap:wrap}.button:disabled{opacity:.6;cursor:not-allowed}

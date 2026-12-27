@@ -827,6 +827,8 @@ mod tests {
             "confirm_empty_policy",
             "approvalSummaryLines",
             "testInstanceConnection",
+            "testSavedInstance",
+            "instanceTestResults",
             "/api/instances/test",
         ] {
             assert!(
