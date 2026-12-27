@@ -38,23 +38,27 @@ A high-performance, secure Model Context Protocol (MCP) server built in Rust for
 
 ## 📸 Screenshots
 
+Screenshots use fictional demo data from the documentation screenshot harness in `tools/screenshots`.
+
 ### Secure Admin Login
 
 The configuration dashboard is protected by the administrator credentials supplied through `ODOO_MCP_UI_USERNAME` and `ODOO_MCP_UI_PASSWORD`.
 
-![Odoo MCP Admin login form with username and password fields](assets/login-form.png)
+![Odoo MCP Admin login form with username and password fields](docs/assets/screenshots/login.png)
 
 ### Configuration Dashboard
 
 The responsive workspace provides an overview of instances, tool enablement, default access, and pending approvals, with a collapsible sidebar and mobile navigation for focused instances, folders, tools, prompts, approvals, and profile views. Instance search and global and per-instance access controls remain available, and connection secrets are never returned to the browser after they are saved.
 
-![Odoo MCP administration dashboard showing instance totals, search, access modes, status, and actions](assets/dashboard-admin-mcp.png)
+![Odoo MCP administration dashboard showing instance totals, search, access modes, status, and actions](docs/assets/screenshots/overview-dark.png)
 
 ### Add or Edit an Odoo Instance
 
 Configure the instance URL, database, Odoo username, credential source, and authorization policy. Environment-backed credentials are recommended; the UI stores only their variable names. Legacy modes remain available, while capability policy controls cover instance-level allow/deny rules and an advanced scoped editor covers models, operations, fields, and methods. The UI warns about default-deny behavior and validates malformed, conflicting, or accidentally empty policies before saving. Use **Test connection** in the instance form to verify the URL, database, credentials, and RPC transport without saving the configuration, or use the **Test connection** action beside **Enable**/**Active** in the instances list to test the saved configuration.
 
-![Add Odoo instance form with connection credentials and tool-access selection](assets/form-add-edit.png)
+![Edit Odoo instance form with connection credentials and verified connection status](docs/assets/screenshots/instance-connection.png)
+
+![Edit Odoo instance form showing capability policy and scoped policy editor](docs/assets/screenshots/instance-policy.png)
 
 ## 🛠 Tech Stack
 
@@ -621,7 +625,7 @@ odoo-mcp/
 └── odoo-erp-mcp.exe
 ```
 
-![Example Windows release folder containing the environment file, Odoo configuration, and MCP executable](assets/example-mcp-folder.png)
+![Example Windows release folder containing the environment file, Odoo configuration, and MCP executable](docs/assets/screenshots/release-folder-layout.png)
 
 ### Docker Deployment
 The repository includes a production-oriented `Dockerfile` and
