@@ -1,0 +1,535 @@
+{
+  "credentials": {
+    "username": "admin",
+    "password": "demo-admin-password"
+  },
+  "config": {
+    "global_settings": {
+      "default_mode": "read_only",
+      "rpc_connection_timeout_secs": 10,
+      "rpc_request_timeout_secs": 30,
+      "rpc_max_response_bytes": 10485760,
+      "max_query_limit": 1000,
+      "max_requested_fields": 100,
+      "max_read_ids": 100,
+      "max_domain_depth": 8,
+      "max_domain_terms": 100,
+      "max_response_records": 1000,
+      "max_domain_in_values": 1000,
+      "approval_ttl_secs": 900,
+      "max_context_keys": 32,
+      "max_context_bytes": 8192,
+      "max_batch_size": 100,
+      "max_report_bytes": 10485760,
+      "audit_retention_events": 10000,
+      "metadata_cache_ttl_secs": 300,
+      "max_metadata_fields": 500,
+      "disabled_tools": [
+        "odoo-delete-batch"
+      ],
+      "remote_mcp": {
+        "enabled": false,
+        "bind_address": "127.0.0.1:3334",
+        "api_key_envs": [
+          "ODOO_MCP_REMOTE_API_KEY"
+        ],
+        "rate_limit_per_minute": 120,
+        "max_request_bytes": 1048576,
+        "max_sessions": 256,
+        "session_ttl_secs": 3600,
+        "jwt_hs256_secret_env": null,
+        "oauth": null,
+        "rbac": null
+      }
+    },
+    "tenants": [],
+    "folders": [
+      {
+        "id": "f-production",
+        "name": "Production",
+        "description": "Live ERP connections for finance, sales, and operations."
+      },
+      {
+        "id": "f-staging",
+        "name": "Staging",
+        "description": "Pre-production validation and QA workspaces."
+      },
+      {
+        "id": "f-sandbox",
+        "name": "Sandbox",
+        "description": "API-key testing and Odoo 19 evaluation."
+      }
+    ],
+    "instances": [
+      {
+        "id": "prod-erp",
+        "name": "Production ERP",
+        "url": "https://erp.acme.example",
+        "db": "acme_prod",
+        "username": "mcp_service",
+        "password": "",
+        "password_env": "ACME_PROD_PASSWORD",
+        "has_password": true,
+        "active": true,
+        "rpc_transport": "auto",
+        "disabled_tools": [
+          "odoo-workflow"
+        ],
+        "folder_id": "f-production",
+        "mode": "crud",
+        "allowed_tools": null,
+        "permissions": {
+          "allow": [
+            "read",
+            "create",
+            "update",
+            "workflow",
+            "approve"
+          ],
+          "deny": [
+            "delete"
+          ],
+          "models": {
+            "account.move": {
+              "allow": [
+                "read"
+              ],
+              "deny": [
+                "delete"
+              ],
+              "fields": {
+                "deny": [
+                  "payment_state"
+                ]
+              },
+              "methods": {
+                "action_cancel": "deny"
+              }
+            },
+            "res.partner": {
+              "allow": [
+                "read",
+                "create",
+                "update"
+              ],
+              "deny": [],
+              "fields": {
+                "deny": [
+                  "vat"
+                ]
+              },
+              "methods": {}
+            }
+          },
+          "operations": {
+            "sale_order_confirm": "allow"
+          }
+        },
+        "query_limits": {
+          "max_query_limit": 250,
+          "max_response_records": 250
+        },
+        "approval_policy": {
+          "mode": "required",
+          "min_risk": "high"
+        },
+        "risk_policy": {
+          "models": {},
+          "fields": {},
+          "bulk": {
+            "medium": 10,
+            "high": 100,
+            "critical": 1000
+          }
+        }
+      },
+      {
+        "id": "staging-erp",
+        "name": "Staging ERP",
+        "url": "https://staging-erp.acme.example",
+        "db": "acme_staging",
+        "username": "mcp_service",
+        "password": "",
+        "password_env": "ACME_STAGING_PASSWORD",
+        "has_password": true,
+        "active": true,
+        "rpc_transport": "jsonrpc",
+        "disabled_tools": [],
+        "folder_id": "f-staging",
+        "mode": "read_only",
+        "allowed_tools": null,
+        "permissions": null
+      },
+      {
+        "id": "sandbox-19",
+        "name": "Sandbox Odoo 19",
+        "url": "https://sandbox.acme.example",
+        "db": "acme_sandbox",
+        "username": "api_integration",
+        "password": "",
+        "password_env": "ACME_SANDBOX_API_KEY",
+        "has_password": true,
+        "active": false,
+        "rpc_transport": "json2",
+        "disabled_tools": [
+          "odoo-workflow",
+          "odoo-render-report"
+        ],
+        "folder_id": "f-sandbox",
+        "mode": "inherit",
+        "allowed_tools": null,
+        "permissions": null
+      },
+      {
+        "id": "finance-archive",
+        "name": "Finance Archive",
+        "url": "https://finance.acme.example",
+        "db": "acme_finance",
+        "username": "auditor",
+        "password": "",
+        "password_env": "ACME_FINANCE_PASSWORD",
+        "has_password": true,
+        "active": false,
+        "rpc_transport": "auto",
+        "disabled_tools": [],
+        "folder_id": null,
+        "mode": "read_only",
+        "allowed_tools": null,
+        "permissions": null
+      }
+    ],
+    "prompts": [
+      {
+        "id": "prompt-month-end",
+        "name": "Month-end close checklist",
+        "content": "Review draft invoices, reconcile bank statements, and summarize overdue receivables for the selected company before closing the period."
+      },
+      {
+        "id": "prompt-pipeline",
+        "name": "Sales pipeline review",
+        "content": "Compare open opportunities by stage, highlight deals closing this month, and list stale leads that need follow-up."
+      },
+      {
+        "id": "prompt-inventory",
+        "name": "Inventory reconciliation",
+        "content": "Report negative stock, late incoming transfers, and products below reorder point for the main warehouse."
+      }
+    ]
+  },
+  "tools": [
+    {
+      "name": "odoo-search-read",
+      "description": "Search and retrieve records from Odoo.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-search-count",
+      "description": "Get the count of records matching a domain.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-read-group",
+      "description": "Get aggregated data from Odoo.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-create",
+      "description": "Create a new record in Odoo (CRUD mode only).",
+      "capability": "create",
+      "enabled": true
+    },
+    {
+      "name": "odoo-copy",
+      "description": "Duplicate an existing record (CRUD mode only).",
+      "capability": "create",
+      "enabled": true
+    },
+    {
+      "name": "odoo-update",
+      "description": "Update an existing record in Odoo (CRUD mode only).",
+      "capability": "update",
+      "enabled": true
+    },
+    {
+      "name": "odoo-delete",
+      "description": "Delete records from Odoo (CRUD mode only).",
+      "capability": "delete",
+      "enabled": true
+    },
+    {
+      "name": "odoo-get-metadata",
+      "description": "Get field definitions and metadata for a model.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-search",
+      "description": "Search for records and return only their IDs.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-read",
+      "description": "Read specific records by their IDs.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-get-server-info",
+      "description": "Return the Odoo server version and selected RPC transport.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-list-models",
+      "description": "List Odoo models with pagination.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-check-access",
+      "description": "Check model and record access for the current Odoo user.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-onchange",
+      "description": "Evaluate Odoo onchange logic without writing records.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-name-search",
+      "description": "Search record display names for relation pickers.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-get-views",
+      "description": "Read model view definitions.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-list-reports",
+      "description": "List available Odoo reports.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-render-report",
+      "description": "Render an Odoo report as HTML or base64 PDF.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-create-batch",
+      "description": "Create multiple records with per-item verification (CRUD mode only).",
+      "capability": "create",
+      "enabled": true
+    },
+    {
+      "name": "odoo-update-batch",
+      "description": "Update multiple records with per-record results (CRUD mode only).",
+      "capability": "update",
+      "enabled": true
+    },
+    {
+      "name": "odoo-delete-batch",
+      "description": "Delete multiple records with per-id results (CRUD mode only).",
+      "capability": "delete",
+      "enabled": false
+    },
+    {
+      "name": "odoo-preview",
+      "description": "Preview a create, update, or delete operation without writing to Odoo.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-get-model-schema",
+      "description": "Return typed field metadata, required fields, relations, enums, and access for a model.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-get-relations",
+      "description": "List outgoing and optional incoming relational fields for a model.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-get-enum-values",
+      "description": "Return selection values for one field or all enum fields on a model.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-get-required-fields",
+      "description": "Return required fields for a model.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-refresh-metadata",
+      "description": "Invalidate cached model metadata for one model or all models.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-find-relation-path",
+      "description": "Find a relationship path between two models using the metadata graph.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-workflow",
+      "description": "Execute a curated Odoo workflow such as confirming a sales order or validating a transfer. High-risk; requires approval.",
+      "capability": "workflow",
+      "enabled": true
+    },
+    {
+      "name": "odoo-list-workflows",
+      "description": "List curated Odoo workflow names, target models, and methods.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-explain-relation",
+      "description": "Explain the relationship path between two models in human-readable form.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-aggregate",
+      "description": "Run a protected Odoo read_group aggregation with typed group-by fields and metrics.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-list-business-reports",
+      "description": "List curated business reports and their target models.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-business-report",
+      "description": "Run a curated business report with an optional date range.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-plan-query",
+      "description": "Compile a typed, read-only natural-language query intent into a validated Odoo execution plan.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-list-instances",
+      "description": "List configured Odoo instances, folders, and active state without touching Odoo records.",
+      "capability": "read",
+      "enabled": true
+    },
+    {
+      "name": "odoo-list-approvals",
+      "description": "List approval requests owned by the current actor, optionally filtered by state.",
+      "capability": "approve",
+      "enabled": true
+    },
+    {
+      "name": "odoo-approve",
+      "description": "Approve a pending high-risk mutation request owned by the current actor. Requires the approve capability.",
+      "capability": "approve",
+      "enabled": true
+    },
+    {
+      "name": "odoo-reject",
+      "description": "Reject a pending high-risk mutation request owned by the current actor. Requires the approve capability.",
+      "capability": "approve",
+      "enabled": true
+    }
+  ],
+  "approvals": [
+    {
+      "id": "8f14e45f-ceea-467a-9c1d-6d1f3b1a2c01",
+      "operation_id": "2c5f0d6e-6b1a-4a7e-9f55-0a1c2d3e4f01",
+      "operation_kind": "delete",
+      "operation_class": "write",
+      "model": "account.move",
+      "payload_hash": "9c1f2b7e4a5d6c8f0e1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f70",
+      "actor_subject": "local",
+      "instance": "Production ERP",
+      "tenant": "default",
+      "summary": {
+        "record_count": 3,
+        "record_ids": [
+          1042,
+          1043,
+          1044
+        ]
+      },
+      "risk_level": "high",
+      "risk_reason": "Deleting posted journal entries is irreversible",
+      "requested_at": 1798341600,
+      "expires_at": 1798342500,
+      "state": "pending"
+    },
+    {
+      "id": "8f14e45f-ceea-467a-9c1d-6d1f3b1a2c02",
+      "operation_id": "2c5f0d6e-6b1a-4a7e-9f55-0a1c2d3e4f02",
+      "operation_kind": "update",
+      "operation_class": "workflow",
+      "model": "sale.order",
+      "payload_hash": "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809",
+      "actor_subject": "https://issuer.example.com:user-42",
+      "instance": "Production ERP",
+      "tenant": "default",
+      "summary": {
+        "record_count": 1,
+        "record_ids": [
+          88
+        ],
+        "kwargs": {
+          "context": {
+            "lang": "en_US"
+          }
+        },
+        "workflow": "sale_order_confirm",
+        "method": "action_confirm"
+      },
+      "risk_level": "high",
+      "risk_reason": "Confirming a sales order commits stock reservations and invoicing",
+      "requested_at": 1798341300,
+      "expires_at": 1798342200,
+      "state": "pending"
+    },
+    {
+      "id": "8f14e45f-ceea-467a-9c1d-6d1f3b1a2c03",
+      "operation_id": "2c5f0d6e-6b1a-4a7e-9f55-0a1c2d3e4f03",
+      "operation_kind": "update",
+      "operation_class": "write",
+      "model": "res.partner",
+      "payload_hash": "5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c",
+      "actor_subject": "local",
+      "instance": "Staging ERP",
+      "tenant": "default",
+      "summary": {
+        "record_count": 1,
+        "record_ids": [
+          512
+        ],
+        "values": {
+          "email": "billing@acme.example"
+        }
+      },
+      "risk_level": "medium",
+      "risk_reason": "Changing customer billing details",
+      "requested_at": 1798276200,
+      "expires_at": 1798277100,
+      "state": "approved"
+    }
+  ]
+}

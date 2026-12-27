@@ -11,3 +11,4 @@ ui_credentials.tmp
 audit.log.jsonl
 data/
 opencode.json
+tools/screenshots/node_modules/

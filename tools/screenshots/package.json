@@ -1,0 +1,13 @@
+{
+  "name": "odoo-mcp-docs-screenshots",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Deterministic admin UI screenshot harness for the documentation site.",
+  "type": "module",
+  "scripts": {
+    "capture": "node capture.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
+}
