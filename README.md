@@ -120,7 +120,7 @@ src/
 4. **Configure via UI**:
    Open `http://localhost:3333`, sign in, and add your Odoo instance credentials. Changes are saved automatically to `config.json`. If `ODOO_MCP_UI_PASSWORD` is omitted, the server generates a temporary password and prints it to stderr at startup.
 
-The Web UI listens on `127.0.0.1:3333` by default. Set `ODOO_MCP_UI_BIND` (for example, `0.0.0.0:3333`) only when remote access is intentional, and place it behind HTTPS because its session cookie is designed for the local HTTP default.
+The Web UI listens on `127.0.0.1:3333` by default. Set `ODOO_MCP_UI_BIND` (for example, `0.0.0.0:3333`) only when remote access is intentional, and place it behind HTTPS because its session cookie is designed for the local HTTP default. If the UI port is already occupied, startup retries briefly, then logs a warning and keeps the MCP transports running without the UI.
 
 #### Remote MCP transport
 

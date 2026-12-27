@@ -130,9 +130,36 @@ pub async fn start_ui(config: SharedConfig, runtime: McpRuntime, client_manager:
         .with_state(state);
 
     let bind = std::env::var("ODOO_MCP_UI_BIND").unwrap_or_else(|_| "127.0.0.1:3333".into());
-    let listener = tokio::net::TcpListener::bind(&bind).await.unwrap();
-    eprintln!("Web UI started on http://localhost:3333");
-    axum::serve(listener, app).await.unwrap();
+    let listener = match bind_ui_listener(&bind, 10).await {
+        Ok(listener) => listener,
+        Err(error) => {
+            eprintln!(
+                "Warning: Web UI disabled; failed to bind {bind}: {error}. MCP transports remain available."
+            );
+            return;
+        }
+    };
+    eprintln!("Web UI started on http://{bind}");
+    if let Err(error) = axum::serve(listener, app).await {
+        eprintln!("Warning: Web UI server stopped: {error}");
+    }
+}
+
+async fn bind_ui_listener(
+    bind: &str,
+    retries: u32,
+) -> Result<tokio::net::TcpListener, std::io::Error> {
+    let mut attempt = 0;
+    loop {
+        match tokio::net::TcpListener::bind(bind).await {
+            Ok(listener) => return Ok(listener),
+            Err(error) if error.kind() == std::io::ErrorKind::AddrInUse && attempt < retries => {
+                attempt += 1;
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 fn session_token(request: &Request) -> Option<&str> {
@@ -1000,6 +1027,20 @@ mod tests {
         assert_eq!(body["ok"], false);
         assert_eq!(body["error"]["code"], "AUTHENTICATION_FAILED");
         assert!(!body.to_string().contains("wrong-password"));
+    }
+
+    #[tokio::test]
+    async fn bind_ui_listener_retries_and_reports_addr_in_use() {
+        let occupied = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = occupied.local_addr().unwrap().to_string();
+
+        let error = match bind_ui_listener(&address, 0).await {
+            Ok(_) => panic!("occupied port must not bind"),
+            Err(error) => error,
+        };
+
+        assert_eq!(error.kind(), std::io::ErrorKind::AddrInUse);
+        assert!(bind_ui_listener("127.0.0.1:0", 0).await.is_ok());
     }
 
     #[tokio::test]
