@@ -229,10 +229,65 @@ button { font: inherit; color: inherit; }
 }
 .control.has-icon { padding-left: 35px; }
 .control.has-suffix { padding-right: 36px; }
-select.control { appearance: none; -webkit-appearance: none; padding-right: 34px; cursor: pointer; }
-select.control option { background: #0e1728; color: #eef4ff; }
-:root.light select.control option { background: #fff; color: #101828; }
 textarea.control { height: auto; padding: 10px 12px; resize: vertical; line-height: 1.55; }
+.custom-select { position: relative; width: 100%; min-width: 0; }
+.custom-select.open { z-index: 35; }
+.custom-select-trigger {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding-right: 34px;
+    text-align: left;
+    cursor: pointer;
+}
+.custom-select-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.custom-select-trigger .select-chevron { transition: transform 0.16s ease; }
+.custom-select.open .custom-select-trigger { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); background: var(--panel); }
+.custom-select.open .select-chevron { transform: rotate(180deg); }
+.custom-select-trigger:disabled { opacity: 0.55; cursor: not-allowed; background: var(--panel-2); }
+.custom-select-menu {
+    position: absolute;
+    z-index: 95;
+    top: calc(100% + 5px);
+    left: 0;
+    width: 100%;
+    max-height: 260px;
+    margin: 0;
+    padding: 5px;
+    overflow-y: auto;
+    list-style: none;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    background: var(--panel-solid);
+    box-shadow: 0 18px 38px rgba(0, 0, 0, 0.35);
+    outline: none;
+}
+:root.light .custom-select-menu { box-shadow: 0 14px 32px rgba(16, 24, 40, 0.12); }
+.custom-select-menu:focus-visible { border-color: var(--primary-border); }
+.custom-select-option {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 34px;
+    padding: 7px 9px;
+    border-radius: 9px;
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.35;
+    cursor: pointer;
+}
+.custom-select-option + .custom-select-option { margin-top: 2px; }
+.custom-select-option.active { background: var(--panel-3); color: var(--text); }
+.custom-select-option.selected { background: var(--primary-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--primary-border); }
+.custom-select-option-copy { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.custom-select-option-label { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.custom-select-option-desc { display: block; font-size: 10px; font-weight: 500; color: var(--faint); white-space: normal; line-height: 1.35; }
+.custom-select-option-check { color: var(--primary-2); display: grid; place-items: center; flex: none; }
+:root.light .custom-select-option-check { color: var(--primary); }
+.custom-select-option-check .icon { width: 14px; height: 14px; }
 .control-shell { position: relative; display: flex; align-items: center; min-width: 0; }
 .control-icon { position: absolute; left: 11px; display: grid; place-items: center; color: var(--faint); pointer-events: none; }
 .control-icon .icon { width: 15px; height: 15px; }
@@ -253,7 +308,6 @@ textarea.control { height: auto; padding: 10px 12px; resize: vertical; line-heig
 .control-suffix .icon { width: 15px; height: 15px; }
 .select-chevron { position: absolute; right: 10px; color: var(--faint); display: grid; pointer-events: none; }
 .select-chevron .icon { width: 14px; height: 14px; }
-.select-shell { position: relative; display: flex; align-items: center; min-width: 0; }
 
 /* Login */
 .login-shell { min-height: 100vh; display: grid; place-items: center; padding: 24px; position: relative; z-index: 1; }
@@ -451,8 +505,8 @@ textarea.control { height: auto; padding: 10px 12px; resize: vertical; line-heig
 /* Filters */
 .filter-row { display: flex; align-items: center; gap: 9px; margin-top: 15px; }
 .filter-row .control-shell { flex: 1; min-width: 0; }
-.filter-row .select-shell { width: auto; min-width: 160px; }
-.filter-row .select-shell .control { min-width: 160px; }
+.filter-row .filter-select { width: auto; min-width: 160px; flex: 0 1 auto; }
+.filter-row .filter-select .custom-select-trigger { width: auto; min-width: 160px; }
 .panel > .section-head + .filter-row { margin-top: 15px; }
 
 /* Instances */
@@ -550,6 +604,8 @@ textarea.control { height: auto; padding: 10px 12px; resize: vertical; line-heig
 .pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 13px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-2); flex-wrap: wrap; }
 .pager-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .pager-controls .control { height: 34px; width: auto; min-width: 128px; }
+.pager-controls .pager-select { width: auto; min-width: 128px; }
+.pager-select .custom-select-trigger { width: auto; min-width: 128px; height: 34px; }
 .pager .btn { height: 34px; }
 .pager .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
@@ -863,8 +919,8 @@ textarea.control { height: auto; padding: 10px 12px; resize: vertical; line-heig
     .section-sub { font-size: 11.5px; }
     .filter-row { flex-wrap: wrap; margin-top: 12px; gap: 7px; }
     .filter-row .control-shell { flex: 1 1 100%; }
-    .filter-row .select-shell { flex: 1; width: auto; min-width: 0; }
-    .filter-row .select-shell .control { min-width: 0; width: 100%; }
+    .filter-row .filter-select { flex: 1; width: auto; min-width: 0; }
+    .filter-row .filter-select .custom-select-trigger { width: 100%; min-width: 0; }
     .instance-card { padding: 14px; }
     .instance-top { flex-wrap: wrap; gap: 11px; }
     .instance-avatar { width: 44px; height: 44px; border-radius: 13px; }
@@ -913,5 +969,7 @@ textarea.control { height: auto; padding: 10px 12px; resize: vertical; line-heig
     .pager { align-items: flex-start; flex-direction: column; }
     .pager-controls { width: 100%; }
     .pager-controls .control { flex: 1; min-width: 110px; }
+    .pager-controls .pager-select { flex: 1; min-width: 110px; width: auto; }
+    .pager-select .custom-select-trigger { width: 100%; min-width: 0; }
     .fold-value span { display: none; }
 }

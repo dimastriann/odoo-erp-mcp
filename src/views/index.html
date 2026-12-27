@@ -309,21 +309,8 @@
                                     <span class="control-icon"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg></span>
                                     <input v-model="instanceSearch" class="control has-icon" type="search" aria-label="Search Odoo instances" placeholder="Search instances by name, URL, database, or username…">
                                 </div>
-                                <div class="select-shell">
-                                    <select v-model="folderFilter" class="control" aria-label="Filter by folder">
-                                        <option value="">All folders</option>
-                                        <option value="__none__">Ungrouped</option>
-                                        <option v-for="folder in config.folders || []" :key="folder.id" :value="folder.id">{{ folder.name }} ({{ folderCount(folder.id) }})</option>
-                                    </select>
-                                    <span class="select-chevron"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></span>
-                                </div>
-                                <div class="select-shell">
-                                    <select :value="globalDefaultMode" class="control" aria-label="Default access mode" @change="updateGlobalMode($event.target.value)">
-                                        <option value="crud">Default: Full access</option>
-                                        <option value="read_only">Default: Read only</option>
-                                    </select>
-                                    <span class="select-chevron"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></span>
-                                </div>
+                                <admin-select v-model="folderFilter" class="filter-select" :options="folderFilterOptions" aria-label="Filter by folder"></admin-select>
+                                <admin-select v-model="selectedGlobalMode" class="filter-select" :options="modeOptions" aria-label="Default access mode"></admin-select>
                             </div>
 
                             <div v-if="instancePaged.total" class="instance-list">
@@ -411,12 +398,7 @@
                             <div class="pager" v-if="instancePaged.total">
                                 <span class="muted text-sm">Showing {{ instancePaged.start }}-{{ instancePaged.end }} of {{ instancePaged.total }}</span>
                                 <div class="pager-controls">
-                                    <select class="control" :value="pageSize" @change="setPageSize($event.target.value)" aria-label="Rows per page">
-                                        <option :value="20">20 rows</option>
-                                        <option :value="50">50 rows</option>
-                                        <option :value="100">100 rows</option>
-                                        <option :value="1000">Max (1000)</option>
-                                    </select>
+                                    <admin-select v-model="selectedPageSize" class="pager-select" :options="pageSizeOptions" aria-label="Rows per page"></admin-select>
                                     <button type="button" class="btn ghost" :disabled="instancePaged.page <= 1" @click="setPage('instance', instancePaged.page - 1)">Previous</button>
                                     <span class="muted text-sm">Page {{ instancePaged.page }} / {{ instancePaged.pageCount }}</span>
                                     <button type="button" class="btn ghost" :disabled="instancePaged.page >= instancePaged.pageCount" @click="setPage('instance', instancePaged.page + 1)">Next</button>
@@ -575,21 +557,8 @@
                             <span class="control-icon"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg></span>
                             <input v-model="instanceSearch" class="control has-icon" type="search" aria-label="Search Odoo instances" placeholder="Search instances by name, URL, database, or username…">
                         </div>
-                        <div class="select-shell">
-                            <select v-model="folderFilter" class="control" aria-label="Filter by folder">
-                                <option value="">All folders</option>
-                                <option value="__none__">Ungrouped</option>
-                                <option v-for="folder in config.folders || []" :key="folder.id" :value="folder.id">{{ folder.name }} ({{ folderCount(folder.id) }})</option>
-                            </select>
-                            <span class="select-chevron"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></span>
-                        </div>
-                        <div class="select-shell">
-                            <select :value="globalDefaultMode" class="control" aria-label="Default access mode" @change="updateGlobalMode($event.target.value)">
-                                <option value="crud">Default: Full access</option>
-                                <option value="read_only">Default: Read only</option>
-                            </select>
-                            <span class="select-chevron"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></span>
-                        </div>
+                        <admin-select v-model="folderFilter" class="filter-select" :options="folderFilterOptions" aria-label="Filter by folder"></admin-select>
+                        <admin-select v-model="selectedGlobalMode" class="filter-select" :options="modeOptions" aria-label="Default access mode"></admin-select>
                     </div>
 
                     <div v-if="instancePaged.total" class="instance-list">
@@ -673,12 +642,7 @@
                     <div class="pager" v-if="instancePaged.total">
                         <span class="muted text-sm">Showing {{ instancePaged.start }}-{{ instancePaged.end }} of {{ instancePaged.total }}</span>
                         <div class="pager-controls">
-                            <select class="control" :value="pageSize" @change="setPageSize($event.target.value)" aria-label="Rows per page">
-                                <option :value="20">20 rows</option>
-                                <option :value="50">50 rows</option>
-                                <option :value="100">100 rows</option>
-                                <option :value="1000">Max (1000)</option>
-                            </select>
+                            <admin-select v-model="selectedPageSize" class="pager-select" :options="pageSizeOptions" aria-label="Rows per page"></admin-select>
                             <button type="button" class="btn ghost" :disabled="instancePaged.page <= 1" @click="setPage('instance', instancePaged.page - 1)">Previous</button>
                             <span class="muted text-sm">Page {{ instancePaged.page }} / {{ instancePaged.pageCount }}</span>
                             <button type="button" class="btn ghost" :disabled="instancePaged.page >= instancePaged.pageCount" @click="setPage('instance', instancePaged.page + 1)">Next</button>
@@ -738,13 +702,7 @@
                             <span class="control-icon"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg></span>
                             <input v-model="toolSearch" class="control has-icon" type="search" aria-label="Search tools" placeholder="Search tools by name, capability, or description…">
                         </div>
-                        <div class="select-shell">
-                            <select v-model="toolCapability" class="control" aria-label="Filter by capability">
-                                <option value="all">All capabilities</option>
-                                <option v-for="capability in toolCapabilities" :key="capability" :value="capability">{{ capability }}</option>
-                            </select>
-                            <span class="select-chevron"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></span>
-                        </div>
+                        <admin-select v-model="toolCapability" class="filter-select" :options="toolCapabilityOptions" aria-label="Filter by capability"></admin-select>
                     </div>
                     <div class="tool-list">
                         <article v-for="tool in toolPaged.items" :key="tool.name" class="tool-row">
@@ -768,12 +726,7 @@
                     <div class="pager" v-if="toolPaged.total">
                         <span class="muted text-sm">Showing {{ toolPaged.start }}-{{ toolPaged.end }} of {{ toolPaged.total }}</span>
                         <div class="pager-controls">
-                            <select class="control" :value="pageSize" @change="setPageSize($event.target.value)" aria-label="Rows per page">
-                                <option :value="20">20 rows</option>
-                                <option :value="50">50 rows</option>
-                                <option :value="100">100 rows</option>
-                                <option :value="1000">Max (1000)</option>
-                            </select>
+                            <admin-select v-model="selectedPageSize" class="pager-select" :options="pageSizeOptions" aria-label="Rows per page"></admin-select>
                             <button type="button" class="btn ghost" :disabled="toolPaged.page <= 1" @click="setPage('tool', toolPaged.page - 1)">Previous</button>
                             <span class="muted text-sm">Page {{ toolPaged.page }} / {{ toolPaged.pageCount }}</span>
                             <button type="button" class="btn ghost" :disabled="toolPaged.page >= toolPaged.pageCount" @click="setPage('tool', toolPaged.page + 1)">Next</button>
@@ -810,12 +763,7 @@
                     <div class="pager" v-if="promptPaged.total">
                         <span class="muted text-sm">Showing {{ promptPaged.start }}-{{ promptPaged.end }} of {{ promptPaged.total }}</span>
                         <div class="pager-controls">
-                            <select class="control" :value="pageSize" @change="setPageSize($event.target.value)" aria-label="Rows per page">
-                                <option :value="20">20 rows</option>
-                                <option :value="50">50 rows</option>
-                                <option :value="100">100 rows</option>
-                                <option :value="1000">Max (1000)</option>
-                            </select>
+                            <admin-select v-model="selectedPageSize" class="pager-select" :options="pageSizeOptions" aria-label="Rows per page"></admin-select>
                             <button type="button" class="btn ghost" :disabled="promptPaged.page <= 1" @click="setPage('prompt', promptPaged.page - 1)">Previous</button>
                             <span class="muted text-sm">Page {{ promptPaged.page }} / {{ promptPaged.pageCount }}</span>
                             <button type="button" class="btn ghost" :disabled="promptPaged.page >= promptPaged.pageCount" @click="setPage('prompt', promptPaged.page + 1)">Next</button>
@@ -880,12 +828,7 @@
                     <div class="pager" v-if="approvalPaged.total">
                         <span class="muted text-sm">Showing {{ approvalPaged.start }}-{{ approvalPaged.end }} of {{ approvalPaged.total }}</span>
                         <div class="pager-controls">
-                            <select class="control" :value="pageSize" @change="setPageSize($event.target.value)" aria-label="Rows per page">
-                                <option :value="20">20 rows</option>
-                                <option :value="50">50 rows</option>
-                                <option :value="100">100 rows</option>
-                                <option :value="1000">Max (1000)</option>
-                            </select>
+                            <admin-select v-model="selectedPageSize" class="pager-select" :options="pageSizeOptions" aria-label="Rows per page"></admin-select>
                             <button type="button" class="btn ghost" :disabled="approvalPaged.page <= 1" @click="setPage('approval', approvalPaged.page - 1)">Previous</button>
                             <span class="muted text-sm">Page {{ approvalPaged.page }} / {{ approvalPaged.pageCount }}</span>
                             <button type="button" class="btn ghost" :disabled="approvalPaged.page >= approvalPaged.pageCount" @click="setPage('approval', approvalPaged.page + 1)">Next</button>
@@ -1101,16 +1044,10 @@
                             <span class="field-label">Instance name</span>
                             <input ref="instanceNameInput" class="control" v-model.trim="newInstance.name" placeholder="Production Odoo" autocomplete="off" required>
                         </label>
-                        <label class="field">
+                        <div class="field">
                             <span class="field-label">Folder <span class="optional">Optional</span></span>
-                            <div class="select-shell">
-                                <select class="control" v-model="newInstance.folder_id">
-                                    <option value="">Ungrouped</option>
-                                    <option v-for="folder in config.folders || []" :key="folder.id" :value="folder.id">{{ folder.name }} ({{ folderCount(folder.id) }})</option>
-                                </select>
-                                <span class="select-chevron"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></span>
-                            </div>
-                        </label>
+                            <admin-select v-model="newInstance.folder_id" :options="folderOptions" aria-label="Folder"></admin-select>
+                        </div>
 
                         <label class="field full">
                             <span class="field-label">Odoo URL</span>
@@ -1175,18 +1112,11 @@
                             <span v-else class="field-hint warning-text">Inline credentials are retained only for migration compatibility.</span>
                         </label>
 
-                        <label class="field">
+                        <div class="field">
                             <span class="field-label">RPC transport</span>
-                            <div class="select-shell">
-                                <select class="control" v-model="newInstance.rpc_transport">
-                                    <option value="auto">Auto — JSON-2 for Odoo 19+</option>
-                                    <option value="jsonrpc">JSON-RPC — legacy compatibility</option>
-                                    <option value="json2">JSON-2 — API key</option>
-                                </select>
-                                <span class="select-chevron"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></span>
-                            </div>
+                            <admin-select v-model="newInstance.rpc_transport" :options="rpcTransportOptions" aria-label="RPC transport"></admin-select>
                             <span class="field-hint">Auto detects the Odoo version and falls back to JSON-RPC when needed.</span>
-                        </label>
+                        </div>
                     </div>
 
                     <div class="modal-section-kicker spaced">Access &amp; guardrails</div>

@@ -1,6 +1,196 @@
 const { createApp, ref, computed, onMounted, onBeforeUnmount, watch, nextTick } = Vue;
+let selectSequence = 0;
 
-createApp({
+const AdminSelect = {
+    name: 'AdminSelect',
+    props: {
+        modelValue: { default: '' },
+        options: { type: Array, default: () => [] },
+        ariaLabel: { type: String, default: '' },
+        disabled: { type: Boolean, default: false }
+    },
+    emits: ['update:modelValue'],
+    setup(props, { emit }) {
+        const uid = ++selectSequence;
+        const root = ref(null);
+        const trigger = ref(null);
+        const menu = ref(null);
+        const open = ref(false);
+        const activeIndex = ref(-1);
+        const selectedIndex = computed(() => props.options.findIndex(option => option.value === props.modelValue));
+        const selectedOption = computed(() => {
+            if (selectedIndex.value >= 0) return props.options[selectedIndex.value];
+            return props.options[0];
+        });
+        const listboxId = `admin-select-${uid}-listbox`;
+        const optionId = index => `admin-select-${uid}-option-${index}`;
+
+        function scrollActiveIntoView() {
+            nextTick(() => {
+                const item = menu.value?.children[activeIndex.value];
+                if (item) item.scrollIntoView({ block: 'nearest' });
+            });
+        }
+        function openMenu() {
+            if (props.disabled || open.value) return;
+            open.value = true;
+            activeIndex.value = selectedIndex.value >= 0 ? selectedIndex.value : 0;
+            nextTick(() => {
+                if (menu.value) menu.value.focus();
+                scrollActiveIntoView();
+            });
+        }
+        function close(refocusTrigger = false) {
+            if (!open.value) return;
+            open.value = false;
+            if (refocusTrigger) {
+                nextTick(() => {
+                    if (trigger.value) trigger.value.focus();
+                });
+            }
+        }
+        function toggle() {
+            if (props.disabled) return;
+            if (open.value) close();
+            else openMenu();
+        }
+        function selectOption(option) {
+            if (!option) return;
+            emit('update:modelValue', option.value);
+            close(true);
+        }
+        function onDocumentPointerDown(event) {
+            if (!open.value) return;
+            if (root.value && !root.value.contains(event.target)) close();
+        }
+        function onFocusOut(event) {
+            if (!open.value) return;
+            const next = event.relatedTarget;
+            if (!next || !root.value?.contains(next)) close();
+        }
+        function onTriggerKeydown(event) {
+            if (props.disabled) return;
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                openMenu();
+                return;
+            }
+            if (event.key === 'Escape' && open.value) {
+                event.preventDefault();
+                event.stopPropagation();
+                close();
+            }
+        }
+        function onMenuKeydown(event) {
+            const count = props.options.length;
+            if (!count) {
+                if (event.key === 'Escape' || event.key === 'Tab') {
+                    if (event.key === 'Escape') {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        close(true);
+                    } else {
+                        close();
+                    }
+                }
+                return;
+            }
+            const current = Math.max(0, Math.min(activeIndex.value, count - 1));
+            if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                activeIndex.value = (current + 1) % count;
+                scrollActiveIntoView();
+            } else if (event.key === 'ArrowUp') {
+                event.preventDefault();
+                activeIndex.value = (current - 1 + count) % count;
+                scrollActiveIntoView();
+            } else if (event.key === 'Home') {
+                event.preventDefault();
+                activeIndex.value = 0;
+                scrollActiveIntoView();
+            } else if (event.key === 'End') {
+                event.preventDefault();
+                activeIndex.value = count - 1;
+                scrollActiveIntoView();
+            } else if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                selectOption(props.options[current]);
+            } else if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                close(true);
+            }
+        }
+
+        watch(() => props.options, () => {
+            if (open.value) activeIndex.value = selectedIndex.value >= 0 ? selectedIndex.value : 0;
+        });
+        onMounted(() => document.addEventListener('pointerdown', onDocumentPointerDown));
+        onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPointerDown));
+
+        return {
+            root, trigger, menu, open, activeIndex, selectedOption, listboxId, optionId,
+            toggle, selectOption, onFocusOut, onTriggerKeydown, onMenuKeydown
+        };
+    },
+    template: `
+        <div class="custom-select" :class="{ open, disabled }" ref="root" @focusout="onFocusOut">
+            <button
+                type="button"
+                ref="trigger"
+                class="control custom-select-trigger"
+                role="combobox"
+                aria-haspopup="listbox"
+                :aria-expanded="open ? 'true' : 'false'"
+                :aria-controls="listboxId"
+                :aria-label="ariaLabel || undefined"
+                :disabled="disabled"
+                @click="toggle"
+                @keydown="onTriggerKeydown"
+            >
+                <span class="custom-select-value">{{ selectedOption ? selectedOption.label : '' }}</span>
+                <span class="select-chevron" aria-hidden="true">
+                    <svg class="icon" viewBox="0 0 24 24"><use href="#i-chevron"></use></svg>
+                </span>
+            </button>
+            <ul
+                v-show="open"
+                class="custom-select-menu"
+                :id="listboxId"
+                ref="menu"
+                role="listbox"
+                tabindex="-1"
+                :aria-label="ariaLabel || undefined"
+                :aria-activedescendant="activeIndex >= 0 ? optionId(activeIndex) : undefined"
+                @keydown="onMenuKeydown"
+            >
+                <li
+                    v-for="(option, index) in options"
+                    :key="option.value"
+                    :id="optionId(index)"
+                    :title="option.label"
+                    class="custom-select-option"
+                    :class="{ selected: option.value === modelValue, active: index === activeIndex }"
+                    role="option"
+                    :aria-selected="option.value === modelValue ? 'true' : 'false'"
+                    @click="selectOption(option)"
+                    @mouseenter="activeIndex = index"
+                    @mousedown.prevent="() => {}"
+                >
+                    <span class="custom-select-option-copy">
+                        <span class="custom-select-option-label">{{ option.label }}</span>
+                        <span v-if="option.description" class="custom-select-option-desc">{{ option.description }}</span>
+                    </span>
+                    <span v-if="option.value === modelValue" class="custom-select-option-check" aria-hidden="true">
+                        <svg class="icon" viewBox="0 0 24 24"><use href="#i-check"></use></svg>
+                    </span>
+                </li>
+            </ul>
+        </div>
+    `
+};
+
+const app = createApp({
     setup() {
         const isDark = ref(localStorage.getItem('theme') !== 'light');
         const authenticated = ref(false);
@@ -187,6 +377,62 @@ createApp({
             const permissions = primaryInstance.value?.permissions;
             if (!permissions) return false;
             return Object.keys(permissions.models || {}).length > 0 || Object.keys(permissions.operations || {}).length > 0;
+        });
+        const folderOptions = computed(() => [
+            { value: '', label: 'Ungrouped' },
+            ...(config.value.folders || []).map(folder => ({
+                value: folder.id,
+                label: `${folder.name} (${folderCount(folder.id)})`
+            }))
+        ]);
+        const folderFilterOptions = computed(() => [
+            { value: '', label: 'All folders' },
+            { value: '__none__', label: 'Ungrouped' },
+            ...(config.value.folders || []).map(folder => ({
+                value: folder.id,
+                label: `${folder.name} (${folderCount(folder.id)})`
+            }))
+        ]);
+        const modeOptions = [
+            { value: 'crud', label: 'Default: Full access' },
+            { value: 'read_only', label: 'Default: Read only' }
+        ];
+        const pageSizeOptions = [
+            { value: 20, label: '20 rows' },
+            { value: 50, label: '50 rows' },
+            { value: 100, label: '100 rows' },
+            { value: 1000, label: 'Max (1000)' }
+        ];
+        const rpcTransportOptions = [
+            {
+                value: 'auto',
+                label: 'Auto — JSON-2 for Odoo 19+',
+                description: 'Detect the Odoo version and fall back to JSON-RPC when needed.'
+            },
+            {
+                value: 'jsonrpc',
+                label: 'JSON-RPC — legacy compatibility',
+                description: 'Legacy compatibility transport.'
+            },
+            {
+                value: 'json2',
+                label: 'JSON-2 — API key',
+                description: 'Bearer API key, required for future Odoo versions.'
+            }
+        ];
+        const toolCapabilityOptions = computed(() => [
+            { value: 'all', label: 'All capabilities' },
+            ...toolCapabilities.value.map(capability => ({ value: capability, label: capability }))
+        ]);
+        const selectedPageSize = computed({
+            get: () => pageSize.value,
+            set: value => setPageSize(value)
+        });
+        const selectedGlobalMode = computed({
+            get: () => globalDefaultMode.value,
+            set: value => {
+                if (value !== globalDefaultMode.value) updateGlobalMode(value);
+            }
         });
         const userInitials = computed(() => initials(profileInfo.value.username || loginForm.value.username || 'admin'));
         const uiBind = computed(() => profileInfo.value.ui_bind || '127.0.0.1:3333');
@@ -877,12 +1123,31 @@ createApp({
         }
 
         async function updateGlobalMode(default_mode) {
-            await api('/api/global-settings', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ ...config.value.global_settings, default_mode })
-            });
-            await fetchConfig();
+            const previous = globalDefaultMode.value;
+            config.value = {
+                ...config.value,
+                global_settings: { ...config.value.global_settings, default_mode }
+            };
+            try {
+                const response = await api('/api/global-settings', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ...config.value.global_settings, default_mode })
+                });
+                if (!response.ok) {
+                    config.value = {
+                        ...config.value,
+                        global_settings: { ...config.value.global_settings, default_mode: previous }
+                    };
+                    return;
+                }
+                await fetchConfig();
+            } catch (_) {
+                config.value = {
+                    ...config.value,
+                    global_settings: { ...config.value.global_settings, default_mode: previous }
+                };
+            }
         }
 
         function toggleCapability(listName, capability) {
@@ -933,6 +1198,8 @@ createApp({
             toolsTotal, toolsEnabled, toolsDisabled, toolsPercent, toolsPreview, toolCapabilitySummary,
             pendingApprovals, pendingApprovalsCount, folderCount, ungroupedCount, toolStatsFor,
             primaryInstance, primaryInstanceCapabilities, primaryInstanceHasScopedRules,
+            folderOptions, folderFilterOptions, modeOptions, pageSizeOptions, rpcTransportOptions,
+            toolCapabilityOptions, selectedPageSize, selectedGlobalMode,
             userInitials, uiBind, credentialSourceLabel, credentialSourceShort, credentialSourceSub, activeSessionsLabel,
             passwordStrength, instanceFormStatus,
             getFolderName, getInstanceMode, displayMode, transportLabel, toolIconId,
@@ -947,4 +1214,6 @@ createApp({
             deleteInstance, toggleActive, updateGlobalMode
         };
     }
-}).mount('#app');
+});
+app.component('admin-select', AdminSelect);
+app.mount('#app');

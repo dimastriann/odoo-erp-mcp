@@ -964,9 +964,7 @@ mod tests {
             "Folders",
             "Workspace",
             "Rows per page",
-            "Max (1000)",
             "All tools",
-            "Ungrouped",
             "toggle-switch",
         ] {
             assert!(html.contains(control), "missing UI control: {control}");
@@ -1033,6 +1031,58 @@ mod tests {
             assert!(
                 javascript.contains(behavior),
                 "missing UI behavior: {behavior}"
+            );
+        }
+    }
+
+    #[test]
+    fn configuration_ui_uses_custom_dropdowns_for_every_selection() {
+        let html = include_str!("index.html");
+        let javascript = include_str!("app.js");
+
+        assert!(
+            !html.contains("<select"),
+            "native select elements must not be used"
+        );
+        assert!(
+            !html.contains("<option"),
+            "native option elements must not be used"
+        );
+        assert!(
+            html.contains("admin-select"),
+            "custom select markup missing"
+        );
+        for label in [
+            "All folders",
+            "Ungrouped",
+            "Default: Full access",
+            "Default: Read only",
+            "20 rows",
+            "100 rows",
+            "Max (1000)",
+            "JSON-2 for Odoo 19+",
+            "JSON-RPC",
+            "All capabilities",
+        ] {
+            assert!(
+                javascript.contains(label),
+                "missing custom selection option: {label}"
+            );
+        }
+        for behavior in [
+            "AdminSelect",
+            "role=\"combobox\"",
+            "role=\"listbox\"",
+            "custom-select-menu",
+            "onMenuKeydown",
+            "onTriggerKeydown",
+            "aria-expanded",
+            "aria-selected",
+            "@mousedown.prevent",
+        ] {
+            assert!(
+                javascript.contains(behavior),
+                "missing custom selection behavior: {behavior}"
             );
         }
     }
