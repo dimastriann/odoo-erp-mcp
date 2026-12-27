@@ -141,7 +141,8 @@
                     <div v-if="newInstance.policy_enabled" class="policy-warning full"><strong>Default deny is active</strong><p>Any request without a matching allow rule will be rejected. More-specific field, method, operation, and model rules take precedence.</p><label v-if="!newInstance.capability_allow.length && !newInstance.capability_deny.length" class="check-row"><input v-model="newInstance.confirm_empty_policy" type="checkbox"><span>I understand an empty policy can deny all operations.</span></label></div>
                 </div>
                 <p v-if="formError" class="text-red-400 text-sm mt-4">{{ formError }}</p>
-                <div class="modal-actions"><button type="button" @click="showInstanceModal = false" class="button ghost">Cancel</button><button class="button primary">Save instance</button></div>
+                <p v-if="connectionTest" :class="connectionTest.ok ? 'connection-success text-sm mt-4' : 'text-red-400 text-sm mt-4'" role="status">{{ connectionTest.message }}</p>
+                <div class="modal-actions"><button type="button" @click="showInstanceModal = false" class="button ghost">Cancel</button><button type="button" @click="testInstanceConnection" class="button ghost" :disabled="testingConnection">{{ testingConnection ? 'Testing…' : 'Test connection' }}</button><button class="button primary">Save instance</button></div>
             </form>
         </div>
 

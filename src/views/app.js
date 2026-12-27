@@ -17,6 +17,8 @@ createApp({
         const showInstanceModal = ref(false);
         const showPromptModal = ref(false);
         const showFolderModal = ref(false);
+        const testingConnection = ref(false);
+        const connectionTest = ref(null);
         const newInstance = ref({});
         const newPrompt = ref({});
         const newFolder = ref({});
@@ -97,6 +99,7 @@ createApp({
         watch([toolSearch, toolCapability], () => { toolPage.value = 1; });
         watch(() => config.value.prompts.length, () => { promptPage.value = 1; });
         watch(() => approvals.value.length, () => { approvalPage.value = 1; });
+        watch(newInstance, () => { if (!testingConnection.value) connectionTest.value = null; }, { deep: true });
 
         async function api(url, options = {}) {
             const response = await fetch(url, options);
@@ -174,6 +177,8 @@ createApp({
 
         function openInstanceModal(item = null) {
             formError.value = '';
+            connectionTest.value = null;
+            testingConnection.value = false;
             const scopedPolicy = item?.permissions ? { models: item.permissions.models || {}, operations: item.permissions.operations || {} } : { models: {}, operations: {} };
             newInstance.value = item
                 ? { ...item, folder_id: item.folder_id || '', disabled_tools: [...(item.disabled_tools || [])], mode: item.mode || 'inherit', credential_source: item.password_env ? 'environment' : 'inline', policy_enabled: !!item.permissions, capability_allow: [...(item.permissions?.allow || [])], capability_deny: [...(item.permissions?.deny || [])], scoped_policy_json: JSON.stringify(scopedPolicy, null, 2), confirm_empty_policy: false }
@@ -192,6 +197,58 @@ createApp({
             formError.value = '';
             newPrompt.value = item ? { ...item } : { id: '', name: '', content: '' };
             showPromptModal.value = true;
+        }
+
+        function instanceTestPayload() {
+            const instance = newInstance.value;
+            const payload = {
+                id: instance.id || null,
+                url: String(instance.url || '').trim(),
+                db: String(instance.db || '').trim(),
+                username: String(instance.username || '').trim(),
+                rpc_transport: instance.rpc_transport || 'auto',
+                password: '',
+                password_env: null
+            };
+            if (instance.credential_source === 'environment') {
+                payload.password_env = String(instance.password_env || '').trim();
+            } else {
+                payload.password = instance.password || '';
+            }
+            return payload;
+        }
+
+        async function testInstanceConnection() {
+            formError.value = '';
+            connectionTest.value = null;
+            const payload = instanceTestPayload();
+            if (!payload.url || !payload.db || !payload.username) {
+                return void (formError.value = 'URL, database, and username are required to test the connection.');
+            }
+            if (newInstance.value.credential_source === 'environment' && !payload.password_env) {
+                return void (formError.value = 'Environment variable name is required.');
+            }
+            if (newInstance.value.credential_source === 'inline' && !payload.password && (!newInstance.value.id || newInstance.value.password_env)) {
+                return void (formError.value = 'Enter a password or API key to test this connection.');
+            }
+            testingConnection.value = true;
+            try {
+                const response = await api('/api/instances/test', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await response.json().catch(() => ({}));
+                if (data.ok) {
+                    connectionTest.value = { ok: true, message: `${data.message} (${data.latency_ms} ms)` };
+                } else {
+                    connectionTest.value = { ok: false, message: data.error?.message || 'Connection test failed.' };
+                }
+            } catch (_) {
+                connectionTest.value = { ok: false, message: 'Connection test failed.' };
+            } finally {
+                testingConnection.value = false;
+            }
         }
 
         async function saveInstance() {
@@ -286,6 +343,6 @@ createApp({
         function toggleDarkMode() { isDark.value = !isDark.value; localStorage.setItem('theme', isDark.value ? 'dark' : 'light'); document.documentElement.classList.toggle('light', !isDark.value); }
 
         onMounted(() => { document.documentElement.classList.toggle('light', !isDark.value); fetchVersion(); fetchConfig(); });
-        return { isDark, authenticated, loginForm, loginError, formError, config, approvals, tools, serverVersion, instanceSearch, toolSearch, toolCapability, toolCapabilities, filteredTools, pageSize, instancePage, toolPage, promptPage, approvalPage, instancePaged, toolPaged, promptPaged, approvalPaged, toolsTotal, toolsEnabled, toolsDisabled, folderCount, ungroupedCount, toolStatsFor, setPage, setPageSize, activeCount, filteredInstances, showInstanceModal, showPromptModal, showFolderModal, newInstance, newPrompt, newFolder, folderFilter, foldersById, getFolderName, capabilities, login, logout, openInstanceModal, openPromptModal, openFolderModal, saveInstance, saveFolder, deleteFolder, savePrompt, deleteInstance, deletePrompt, toggleActive, updateGlobalMode, getInstanceMode, displayMode, toggleCapability, toggleDarkMode, approveApproval, rejectApproval, approvalSummaryLines, setToolEnabled, toggleInstanceTool };
+        return { isDark, authenticated, loginForm, loginError, formError, config, approvals, tools, serverVersion, instanceSearch, toolSearch, toolCapability, toolCapabilities, filteredTools, pageSize, instancePage, toolPage, promptPage, approvalPage, instancePaged, toolPaged, promptPaged, approvalPaged, toolsTotal, toolsEnabled, toolsDisabled, folderCount, ungroupedCount, toolStatsFor, setPage, setPageSize, activeCount, filteredInstances, showInstanceModal, showPromptModal, showFolderModal, testingConnection, connectionTest, newInstance, newPrompt, newFolder, folderFilter, foldersById, getFolderName, capabilities, login, logout, openInstanceModal, testInstanceConnection, openPromptModal, openFolderModal, saveInstance, saveFolder, deleteFolder, savePrompt, deleteInstance, deletePrompt, toggleActive, updateGlobalMode, getInstanceMode, displayMode, toggleCapability, toggleDarkMode, approveApproval, rejectApproval, approvalSummaryLines, setToolEnabled, toggleInstanceTool };
     }
 }).mount('#app');

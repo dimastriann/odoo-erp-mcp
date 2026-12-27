@@ -1,9 +1,10 @@
 use crate::audit;
-use crate::config::{Config, Folder, OdooInstance, OdooPrompt, generate_id};
+use crate::config::{Config, Folder, OdooInstance, OdooPrompt, RpcTransport, generate_id};
 use crate::lifecycle::approval::{ApprovalId, approve_approval, list_approvals, reject_approval};
 use crate::mcp::McpRuntime;
 use crate::observability;
-use crate::odoo::ClientManager;
+use crate::odoo::{ClientManager, OdooClient};
+use crate::secret::{EnvironmentSecretProvider, SecretProvider, SecretReference, SecretString};
 use crate::tools::catalog::{ToolName, tool_definitions};
 use axum::{
     Json, Router,
@@ -18,6 +19,7 @@ use serde_json::{Value, json};
 use std::{
     collections::HashSet,
     sync::{Arc, RwLock},
+    time::{Duration, Instant},
 };
 use uuid::Uuid;
 
@@ -50,6 +52,33 @@ struct ToolSettingsRequest {
     disabled: Vec<String>,
 }
 
+#[derive(Deserialize)]
+struct TestConnectionRequest {
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    url: String,
+    #[serde(default)]
+    db: String,
+    #[serde(default)]
+    username: String,
+    #[serde(default)]
+    password: String,
+    #[serde(default)]
+    password_env: Option<String>,
+    #[serde(default)]
+    rpc_transport: RpcTransport,
+}
+
+#[derive(Debug)]
+struct ResolvedTestConnection {
+    url: String,
+    db: String,
+    username: String,
+    password: SecretString,
+    rpc_transport: RpcTransport,
+}
+
 pub async fn start_ui(config: SharedConfig, runtime: McpRuntime, client_manager: ClientManager) {
     let username = std::env::var("ODOO_MCP_UI_USERNAME").unwrap_or_else(|_| "admin".into());
     let password = std::env::var("ODOO_MCP_UI_PASSWORD").unwrap_or_else(|_| {
@@ -78,6 +107,7 @@ pub async fn start_ui(config: SharedConfig, runtime: McpRuntime, client_manager:
         .route("/api/tools", get(get_tools))
         .route("/api/tools", post(update_tools))
         .route("/api/instances", post(add_instance))
+        .route("/api/instances/test", post(test_instance_connection))
         .route("/api/instances/{id}", delete(delete_instance))
         .route("/api/instances/{id}/active", post(toggle_active))
         .route("/api/folders", post(add_folder))
@@ -459,6 +489,164 @@ fn prepare_instance_for_save(
     Ok(instance)
 }
 
+fn resolve_test_connection(
+    request: &TestConnectionRequest,
+    existing: Option<&OdooInstance>,
+) -> Result<ResolvedTestConnection, String> {
+    let url = request.url.trim().trim_end_matches('/');
+    if url.is_empty() {
+        return Err("Odoo URL is required".to_string());
+    }
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return Err("Odoo URL must start with http:// or https://".to_string());
+    }
+    let db = request.db.trim();
+    if db.is_empty() {
+        return Err("Database is required".to_string());
+    }
+    let username = request.username.trim();
+    if username.is_empty() {
+        return Err("Username is required".to_string());
+    }
+    let password_env = request
+        .password_env
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty());
+    let password = if let Some(variable) = password_env {
+        let existing = existing.filter(|instance| {
+            instance.password_env.as_deref() == Some(variable) && !instance.password.is_empty()
+        });
+        match existing {
+            Some(instance) => instance.password.clone(),
+            None => match EnvironmentSecretProvider::new().resolve(&SecretReference::new(variable))
+            {
+                Ok(Some(secret)) => secret,
+                Ok(None) => {
+                    return Err(format!("Environment variable {variable:?} is not set"));
+                }
+                Err(error) => return Err(error.to_string()),
+            },
+        }
+    } else if !request.password.is_empty() {
+        SecretString::from(request.password.clone())
+    } else if let Some(instance) =
+        existing.filter(|instance| instance.password_env.is_none() && !instance.password.is_empty())
+    {
+        instance.password.clone()
+    } else {
+        return Err("Password or API key is required".to_string());
+    };
+    Ok(ResolvedTestConnection {
+        url: url.to_string(),
+        db: db.to_string(),
+        username: username.to_string(),
+        password,
+        rpc_transport: request.rpc_transport,
+    })
+}
+
+fn connection_test_error(error: crate::error::AppError) -> Response {
+    let structured = error.structured_response();
+    let value = serde_json::to_value(structured).unwrap_or_else(|_| {
+        json!({
+            "success": false,
+            "error": {
+                "code": "INTERNAL_ERROR",
+                "message": error.to_string(),
+                "retryable": false
+            }
+        })
+    });
+    let body = json!({
+        "ok": false,
+        "error": value.get("error").cloned().unwrap_or_else(|| json!({
+            "code": error.code().as_str(),
+            "message": error.to_string(),
+            "retryable": error.is_retryable()
+        }))
+    });
+    (StatusCode::BAD_GATEWAY, Json(body)).into_response()
+}
+
+async fn test_instance_connection(
+    State(state): State<AppState>,
+    Json(request): Json<TestConnectionRequest>,
+) -> Response {
+    let (connection, timeouts) = {
+        let config = state.config.read().unwrap();
+        let existing = request
+            .id
+            .as_deref()
+            .and_then(|id| config.instances.iter().find(|instance| instance.id == id));
+        let connection = match resolve_test_connection(&request, existing) {
+            Ok(connection) => connection,
+            Err(message) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({
+                        "ok": false,
+                        "error": {
+                            "code": "INVALID_ARGUMENTS",
+                            "message": message,
+                            "retryable": false
+                        }
+                    })),
+                )
+                    .into_response();
+            }
+        };
+        let timeouts = (
+            Duration::from_secs(config.global_settings.rpc_connection_timeout_secs),
+            Duration::from_secs(config.global_settings.rpc_request_timeout_secs),
+            config.global_settings.rpc_max_response_bytes,
+        );
+        (connection, timeouts)
+    };
+    let started = Instant::now();
+    let client = match OdooClient::new_with_transport(
+        connection.url,
+        connection.db,
+        connection.username,
+        connection.password.expose_secret().to_string(),
+        timeouts.0,
+        timeouts.1,
+        timeouts.2,
+        connection.rpc_transport,
+    )
+    .await
+    {
+        Ok(client) => client,
+        Err(error) => return connection_test_error(error),
+    };
+    let server = match client.server_info().await {
+        Ok(server) => server,
+        Err(error) => return connection_test_error(error),
+    };
+    let version = server
+        .get("server_version")
+        .or_else(|| server.get("server_serie"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let message = version.as_ref().map_or_else(
+        || "Connected successfully".to_string(),
+        |version| format!("Connected to Odoo {version}"),
+    );
+    let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    (
+        StatusCode::OK,
+        Json(json!({
+            "ok": true,
+            "message": message,
+            "server_version": version,
+            "server": server,
+            "rpc_transport": connection.rpc_transport.as_str(),
+            "latency_ms": latency_ms
+        })),
+    )
+        .into_response()
+}
+
 async fn delete_instance(State(state): State<AppState>, Path(id): Path<String>) -> StatusCode {
     {
         let mut config = state.config.write().unwrap();
@@ -621,6 +809,7 @@ mod tests {
             "MCP tools",
             "RPC transport",
             "Instance tool overrides",
+            "Test connection",
             "Folders",
             "Workspace",
             "Rows per page",
@@ -637,12 +826,178 @@ mod tests {
             "payload.permissions",
             "confirm_empty_policy",
             "approvalSummaryLines",
+            "testInstanceConnection",
+            "/api/instances/test",
         ] {
             assert!(
                 javascript.contains(behavior),
                 "missing UI behavior: {behavior}"
             );
         }
+    }
+
+    fn connection_test_request(password: &str) -> TestConnectionRequest {
+        TestConnectionRequest {
+            id: Some("prod".to_string()),
+            url: " https://odoo.test/ ".to_string(),
+            db: " prod ".to_string(),
+            username: " admin ".to_string(),
+            password: password.to_string(),
+            password_env: None,
+            rpc_transport: RpcTransport::JsonRpc,
+        }
+    }
+
+    #[test]
+    fn connection_test_resolves_existing_and_new_credentials() {
+        let existing: OdooInstance = serde_json::from_value(json!({
+            "id": "prod", "name": "Production", "url": "https://odoo.test",
+            "db": "prod", "username": "admin", "password": "saved-secret", "active": true
+        }))
+        .unwrap();
+
+        let resolved =
+            resolve_test_connection(&connection_test_request(""), Some(&existing)).unwrap();
+        assert_eq!(resolved.url, "https://odoo.test");
+        assert_eq!(resolved.db, "prod");
+        assert_eq!(resolved.username, "admin");
+        assert_eq!(resolved.password.expose_secret(), "saved-secret");
+
+        let replaced =
+            resolve_test_connection(&connection_test_request("new-secret"), Some(&existing))
+                .unwrap();
+        assert_eq!(replaced.password.expose_secret(), "new-secret");
+    }
+
+    #[test]
+    fn connection_test_validates_inputs_and_environment_credentials() {
+        let mut missing_url = connection_test_request("secret");
+        missing_url.url = "   ".to_string();
+        assert_eq!(
+            resolve_test_connection(&missing_url, None).unwrap_err(),
+            "Odoo URL is required"
+        );
+
+        let mut missing_password = connection_test_request("");
+        missing_password.id = None;
+        assert_eq!(
+            resolve_test_connection(&missing_password, None).unwrap_err(),
+            "Password or API key is required"
+        );
+
+        let environment_existing: OdooInstance = serde_json::from_value(json!({
+            "id": "prod", "name": "Production", "url": "https://odoo.test",
+            "db": "prod", "username": "admin", "password": "resolved-secret",
+            "password_env": "ODOO_PASSWORD", "active": true
+        }))
+        .unwrap();
+        let mut environment = connection_test_request("");
+        environment.password_env = Some("ODOO_PASSWORD".to_string());
+        let resolved = resolve_test_connection(&environment, Some(&environment_existing)).unwrap();
+        assert_eq!(resolved.password.expose_secret(), "resolved-secret");
+
+        let mut switched_inline = connection_test_request("");
+        switched_inline.password_env = None;
+        assert!(resolve_test_connection(&switched_inline, Some(&environment_existing)).is_err());
+
+        let variable = format!("ODOO_MCP_MISSING_TEST_{}", Uuid::new_v4());
+        let mut missing_environment = connection_test_request("");
+        missing_environment.id = None;
+        missing_environment.password_env = Some(variable.clone());
+        assert_eq!(
+            resolve_test_connection(&missing_environment, None).unwrap_err(),
+            format!("Environment variable {variable:?} is not set")
+        );
+    }
+
+    fn test_state() -> AppState {
+        let config: Config =
+            serde_json::from_value(json!({"instances": [], "prompts": []})).unwrap();
+        let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
+        AppState {
+            config: Arc::new(RwLock::new(config)),
+            username: Arc::new("admin".to_string()),
+            password: Arc::new("test-ui-password".to_string()),
+            sessions: Arc::new(RwLock::new(HashSet::new())),
+            runtime: McpRuntime::new(sender),
+            client_manager: ClientManager::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn connection_test_endpoint_connects_without_saving_or_exposing_secret() {
+        use crate::test_support::{MockOdooServer, authentication_success, json_rpc_success};
+
+        let server = MockOdooServer::start_with_responses(vec![
+            authentication_success(2),
+            json_rpc_success(json!({
+                "server_version": "16.0+e",
+                "server_serie": "16.0"
+            })),
+        ])
+        .await;
+        let state = test_state();
+
+        let response = test_instance_connection(
+            State(state.clone()),
+            Json(TestConnectionRequest {
+                id: None,
+                url: server.base_url().to_string(),
+                db: "test-db".to_string(),
+                username: "admin".to_string(),
+                password: "test-password".to_string(),
+                password_env: None,
+                rpc_transport: RpcTransport::JsonRpc,
+            }),
+        )
+        .await;
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["ok"], true);
+        assert_eq!(body["server_version"], "16.0+e");
+        assert!(
+            body["message"]
+                .as_str()
+                .unwrap()
+                .contains("Connected to Odoo 16.0+e")
+        );
+        assert!(!body.to_string().contains("test-password"));
+        assert!(state.config.read().unwrap().instances.is_empty());
+    }
+
+    #[tokio::test]
+    async fn connection_test_endpoint_reports_authentication_failure_safely() {
+        use crate::test_support::{MockOdooServer, json_rpc_success};
+
+        let server = MockOdooServer::start(json_rpc_success(json!(false))).await;
+        let state = test_state();
+
+        let response = test_instance_connection(
+            State(state),
+            Json(TestConnectionRequest {
+                id: None,
+                url: server.base_url().to_string(),
+                db: "test-db".to_string(),
+                username: "admin".to_string(),
+                password: "wrong-password".to_string(),
+                password_env: None,
+                rpc_transport: RpcTransport::JsonRpc,
+            }),
+        )
+        .await;
+
+        assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["ok"], false);
+        assert_eq!(body["error"]["code"], "AUTHENTICATION_FAILED");
+        assert!(!body.to_string().contains("wrong-password"));
     }
 
     #[tokio::test]
