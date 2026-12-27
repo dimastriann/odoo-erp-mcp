@@ -7,6 +7,7 @@ use crate::context::RequestContext;
 use crate::error::AppError;
 use crate::lifecycle::operation::{Operation, OperationClass, OperationKind};
 use crate::risk::{RiskAssessment, RiskLevel};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -296,64 +297,141 @@ pub(crate) trait ApprovalStorage {
     fn list(&self) -> Result<Vec<ApprovalRequest>, AppError>;
 }
 
+const APPROVAL_STORE_SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS approvals (
+    id TEXT PRIMARY KEY NOT NULL,
+    requested_at INTEGER NOT NULL,
+    record TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_approvals_requested_at
+    ON approvals (requested_at DESC, id DESC);
+";
+
 #[derive(Debug)]
-pub(crate) struct LocalApprovalStorage {
-    path: PathBuf,
-    records: BTreeMap<ApprovalId, ApprovalRequest>,
+pub(crate) struct SqliteApprovalStorage {
+    connection: Connection,
 }
 
-impl LocalApprovalStorage {
+impl SqliteApprovalStorage {
     pub(crate) fn open(path: impl Into<PathBuf>) -> Result<Self, AppError> {
-        let path = path.into();
-        let records = if path.exists() {
-            let bytes = fs::read(&path).map_err(|error| AppError::internal(error.to_string()))?;
-            serde_json::from_slice(&bytes).map_err(|error| AppError::internal(error.to_string()))?
-        } else {
-            BTreeMap::new()
-        };
-        Ok(Self { path, records })
+        Self::open_with_legacy(path, None)
     }
 
-    fn persist(&self) -> Result<(), AppError> {
-        if let Some(parent) = self.path.parent() {
-            fs::create_dir_all(parent).map_err(|error| AppError::internal(error.to_string()))?;
+    fn open_with_legacy(
+        path: impl Into<PathBuf>,
+        legacy_path: Option<&Path>,
+    ) -> Result<Self, AppError> {
+        let path = path.into();
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(storage_error)?;
         }
-        let bytes = serde_json::to_vec_pretty(&self.records)
-            .map_err(|error| AppError::internal(error.to_string()))?;
-        let temporary = self.path.with_extension("tmp");
-        fs::write(&temporary, bytes).map_err(|error| AppError::internal(error.to_string()))?;
-        fs::rename(&temporary, &self.path).map_err(|error| AppError::internal(error.to_string()))
+        let connection = Connection::open(&path).map_err(storage_error)?;
+        connection
+            .busy_timeout(std::time::Duration::from_secs(5))
+            .map_err(storage_error)?;
+        connection
+            .execute_batch(APPROVAL_STORE_SCHEMA)
+            .map_err(storage_error)?;
+        let mut storage = Self { connection };
+        if let Some(legacy_path) = legacy_path {
+            storage.import_legacy_json(legacy_path)?;
+        }
+        Ok(storage)
+    }
+
+    fn import_legacy_json(&mut self, legacy_path: &Path) -> Result<(), AppError> {
+        let count: i64 = self
+            .connection
+            .query_row("SELECT COUNT(*) FROM approvals", [], |row| row.get(0))
+            .map_err(storage_error)?;
+        if count > 0 || !legacy_path.exists() {
+            return Ok(());
+        }
+        let bytes = fs::read(legacy_path).map_err(storage_error)?;
+        let records: BTreeMap<ApprovalId, ApprovalRequest> = serde_json::from_slice(&bytes)
+            .map_err(|error| {
+                AppError::internal(format!("Failed to parse legacy approvals file: {error}"))
+            })?;
+        let transaction = self.connection.transaction().map_err(storage_error)?;
+        for request in records.into_values() {
+            write_request(&transaction, &request)?;
+        }
+        transaction.commit().map_err(storage_error)?;
+        let migrated = legacy_path.with_extension("json.migrated");
+        let _ = fs::rename(legacy_path, migrated);
+        Ok(())
     }
 }
 
-impl ApprovalStorage for LocalApprovalStorage {
+fn storage_error(error: impl std::fmt::Display) -> AppError {
+    AppError::internal(format!("Approval storage error: {error}"))
+}
+
+fn write_request(connection: &Connection, request: &ApprovalRequest) -> Result<(), AppError> {
+    let record = serde_json::to_string(request).map_err(storage_error)?;
+    connection
+        .execute(
+            "INSERT INTO approvals (id, requested_at, record) VALUES (?1, ?2, ?3)
+             ON CONFLICT(id) DO UPDATE SET
+                 requested_at = excluded.requested_at,
+                 record = excluded.record",
+            params![request.id.to_string(), request.requested_at, record],
+        )
+        .map_err(storage_error)?;
+    Ok(())
+}
+
+impl ApprovalStorage for SqliteApprovalStorage {
     fn insert(&mut self, request: ApprovalRequest) -> Result<(), AppError> {
-        self.records.insert(request.id, request);
-        self.persist()
+        write_request(&self.connection, &request)
     }
 
     fn get(&self, id: ApprovalId) -> Result<Option<ApprovalRequest>, AppError> {
-        Ok(self.records.get(&id).cloned())
+        let record: Option<String> = self
+            .connection
+            .query_row(
+                "SELECT record FROM approvals WHERE id = ?1",
+                params![id.to_string()],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(storage_error)?;
+        record
+            .map(|record| serde_json::from_str(&record).map_err(storage_error))
+            .transpose()
     }
 
     fn update(&mut self, request: ApprovalRequest) -> Result<(), AppError> {
-        if !self.records.contains_key(&request.id) {
+        let exists: Option<String> = self
+            .connection
+            .query_row(
+                "SELECT id FROM approvals WHERE id = ?1",
+                params![request.id.to_string()],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(storage_error)?;
+        if exists.is_none() {
             return Err(AppError::input_validation(
                 "Approval request does not exist",
             ));
         }
-        self.records.insert(request.id, request);
-        self.persist()
+        write_request(&self.connection, &request)
     }
 
     fn list(&self) -> Result<Vec<ApprovalRequest>, AppError> {
-        let mut requests = self.records.values().cloned().collect::<Vec<_>>();
-        requests.sort_by(|left, right| {
-            right
-                .requested_at
-                .cmp(&left.requested_at)
-                .then_with(|| right.id.cmp(&left.id))
-        });
+        let mut statement = self
+            .connection
+            .prepare("SELECT record FROM approvals ORDER BY requested_at DESC, id DESC")
+            .map_err(storage_error)?;
+        let rows = statement
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(storage_error)?;
+        let mut requests = Vec::new();
+        for row in rows {
+            let record = row.map_err(storage_error)?;
+            requests.push(serde_json::from_str(&record).map_err(storage_error)?);
+        }
         Ok(requests)
     }
 }
@@ -371,31 +449,42 @@ fn default_tenant() -> String {
 fn approval_storage_path() -> PathBuf {
     #[cfg(test)]
     {
-        std::env::temp_dir().join(format!(
-            "odoo-erp-mcp-test-approvals-{}.json",
-            std::process::id()
-        ))
+        std::env::temp_dir().join(format!("odoo-erp-mcp-test-approvals-{}.db", Uuid::new_v4()))
     }
     #[cfg(not(test))]
     {
-        Config::get_path().with_file_name("approvals.json")
+        Config::get_path().with_file_name("approvals.db")
     }
 }
 
-fn global_approval_storage() -> &'static Mutex<LocalApprovalStorage> {
-    static STORAGE: OnceLock<Mutex<LocalApprovalStorage>> = OnceLock::new();
+#[cfg(not(test))]
+fn legacy_approval_storage_path() -> PathBuf {
+    Config::get_path().with_file_name("approvals.json")
+}
+
+fn open_default_storage(path: PathBuf) -> Result<SqliteApprovalStorage, AppError> {
+    #[cfg(test)]
+    {
+        SqliteApprovalStorage::open(path)
+    }
+    #[cfg(not(test))]
+    {
+        SqliteApprovalStorage::open_with_legacy(path, Some(&legacy_approval_storage_path()))
+    }
+}
+
+fn global_approval_storage() -> &'static Mutex<SqliteApprovalStorage> {
+    static STORAGE: OnceLock<Mutex<SqliteApprovalStorage>> = OnceLock::new();
     STORAGE.get_or_init(|| {
         let path = approval_storage_path();
-        let storage = LocalApprovalStorage::open(&path).unwrap_or_else(|error| {
-            let fallback = std::env::temp_dir().join(format!(
-                "odoo-erp-mcp-approvals-{}.json",
-                std::process::id()
-            ));
+        let storage = open_default_storage(path.clone()).unwrap_or_else(|error| {
+            let fallback = std::env::temp_dir()
+                .join(format!("odoo-erp-mcp-approvals-{}.db", std::process::id()));
             eprintln!(
                 "Warning: failed to open approval storage at {:?}: {error}; using {:?}",
                 path, fallback
             );
-            LocalApprovalStorage::open(fallback)
+            SqliteApprovalStorage::open(fallback)
                 .expect("fallback approval storage must be available")
         });
         Mutex::new(storage)
@@ -764,17 +853,42 @@ mod tests {
     }
 
     #[test]
-    fn local_storage_survives_reopen() {
-        let path = std::env::temp_dir().join(format!("odoo-approval-{}.json", Uuid::new_v4()));
+    fn sqlite_storage_survives_reopen() {
+        let path = std::env::temp_dir().join(format!("odoo-approval-{}.db", Uuid::new_v4()));
         let request =
             ApprovalRequest::for_operation(&operation(), &context(None, "prod"), 1, 10).unwrap();
         let id = request.id;
-        let mut storage = LocalApprovalStorage::open(&path).unwrap();
+        let mut storage = SqliteApprovalStorage::open(&path).unwrap();
         storage.insert(request.clone()).unwrap();
         drop(storage);
-        let reopened = LocalApprovalStorage::open(&path).unwrap();
+        let reopened = SqliteApprovalStorage::open(&path).unwrap();
         assert_eq!(reopened.get(id).unwrap(), Some(request));
         let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn sqlite_storage_migrates_legacy_json_records_once() {
+        let directory =
+            std::env::temp_dir().join(format!("odoo-approval-migration-{}", Uuid::new_v4()));
+        fs::create_dir_all(&directory).unwrap();
+        let legacy_path = directory.join("approvals.json");
+        let database_path = directory.join("approvals.db");
+        let request =
+            ApprovalRequest::for_operation(&operation(), &context(None, "prod"), 1, 10).unwrap();
+        let legacy = BTreeMap::from([(request.id, request.clone())]);
+        fs::write(&legacy_path, serde_json::to_vec_pretty(&legacy).unwrap()).unwrap();
+
+        let storage =
+            SqliteApprovalStorage::open_with_legacy(&database_path, Some(&legacy_path)).unwrap();
+
+        assert_eq!(storage.get(request.id).unwrap(), Some(request.clone()));
+        assert!(!legacy_path.exists());
+        assert!(directory.join("approvals.json.migrated").exists());
+        drop(storage);
+        let reopened =
+            SqliteApprovalStorage::open_with_legacy(&database_path, Some(&legacy_path)).unwrap();
+        assert_eq!(reopened.get(request.id).unwrap(), Some(request));
+        let _ = fs::remove_dir_all(directory);
     }
 
     #[test]
@@ -1094,8 +1208,8 @@ mod tests {
 
     #[test]
     fn storage_lists_newest_requests_first() {
-        let path = std::env::temp_dir().join(format!("odoo-approval-{}.json", Uuid::new_v4()));
-        let mut storage = LocalApprovalStorage::open(&path).unwrap();
+        let path = std::env::temp_dir().join(format!("odoo-approval-{}.db", Uuid::new_v4()));
+        let mut storage = SqliteApprovalStorage::open(&path).unwrap();
         let older =
             ApprovalRequest::for_operation(&operation(), &context(None, "prod"), 100, 60).unwrap();
         let newer =

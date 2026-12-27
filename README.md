@@ -374,8 +374,10 @@ High-risk mutations return an `approval_required` result instead of executing.
 The approval inbox in the admin UI can approve or reject the request. Approvals
 are single-use, bound to the payload, actor, instance, model, and operation
 kind, and expire after `global_settings.approval_ttl_secs` (default `900`
-seconds). Approval state is stored in `approvals.json` next to `config.json`;
-the file is excluded from version control.
+seconds). Approval state is stored in a SQLite database, `approvals.db`, next
+to `config.json`; it is excluded from version control. Existing
+`approvals.json` files are imported once on startup and renamed to
+`approvals.json.migrated`.
 
 Each instance can tune its mutation gate with `approval_policy`:
 
