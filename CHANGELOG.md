@@ -5,6 +5,49 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.0] - 2026-12-27
+
+### Added
+
+- Persistent Web UI admin password storage: `POST /api/profile/password`
+  stores a salted hash in `ui_credentials.json`, rotates the current session,
+  and signs out other sessions; deleting the file reverts to
+  `ODOO_MCP_UI_PASSWORD`.
+- Profile APIs `/api/profile` and `DELETE /api/profile/sessions` for identity,
+  credential source, UI bind address, active session count, and signing out all
+  sessions.
+- Redesigned admin workspace with overview, instances, folders, tool surface,
+  AI prompts, approvals, and profile views, plus a collapsible desktop sidebar
+  and mobile navigation drawer.
+- Profile view with password strength feedback, show/hide controls, session
+  security details, workspace access summary, and sign-out-all action.
+- Polished instance form with segmented credential and authorization controls,
+  capability allow/deny chips, folded tool override and scoped policy editors,
+  test status banners, and inline validation.
+- Custom keyboard-accessible dropdowns for every selection, including filters,
+  pagination, folders, RPC transport, and tool capabilities, replacing native
+  HTML select elements.
+
+### Changed
+
+- Unified responsive layouts, light/dark themes, and dashboard summaries on the
+  revised design tokens and component styles.
+- Global default access mode updates optimistically and rolls back on failure.
+- Added focused workspace tests and refreshed README documentation for the
+  redesigned UI.
+
+### Fixed
+
+- Prevented stale unauthenticated session probes from signing out a freshly
+  authenticated workspace.
+- Kept custom dropdown Escape handling inside the instance modal from closing
+  the modal itself.
+
+### Security
+
+- Persisted admin passwords use a per-password salt with iterative SHA-256,
+  are never returned by the API, and rotate all UI session state on change.
+
 ## [0.12.0] - 2026-12-27
 
 ### Added
@@ -333,6 +376,7 @@ changes.
   values must be JSON objects, and domain filters must use nested clauses.
 - No MCP tools were removed or renamed.
 
+[0.13.0]: https://github.com/dimastriann/odoo-erp-mcp/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/dimastriann/odoo-erp-mcp/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/dimastriann/odoo-erp-mcp/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/dimastriann/odoo-erp-mcp/compare/v0.9.0...v0.10.0

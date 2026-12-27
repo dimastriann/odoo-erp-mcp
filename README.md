@@ -693,12 +693,12 @@ Keep both upstream ports bound to localhost.
 ### GitHub Actions Release
 The included workflow (`.github/workflows/release.yml`) automatically:
 - Builds optimized binaries for **Linux**, **Windows**, and **macOS** on every version tag push.
-- Names each artifact with the version number (e.g. `odoo-erp-mcp-windows-0.12.0.exe`).
+- Names each artifact with the version number (e.g. `odoo-erp-mcp-windows-0.13.0.exe`).
 - Publishes a GitHub Release with all three binaries attached.
 
 To release a new version:
 ```bash
-git tag v0.12.0
+git tag v0.13.0
 git push origin main --tags
 ```
 
