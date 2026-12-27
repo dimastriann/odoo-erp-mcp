@@ -67,3 +67,6 @@ configuration, policy, approvals, and audit.
 - Check the rendered UI at `http://127.0.0.1:3333` when practical.
 - Verify no secret appears in page data, network responses, or console output.
 - Keep `ODOO_MCP_UI_BIND` default local-only.
+- When documented views, fields, or flows change, update
+  `docs/guide/web-ui.md` and regenerate screenshots following
+  `docs-maintenance`.

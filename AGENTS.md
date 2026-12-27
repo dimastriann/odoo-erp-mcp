@@ -15,7 +15,8 @@ query-protection invariants.
   redirect to the canonical file. Keep pointer frontmatter in sync with the
   canonical skill's `name` and `description`.
 - Reusable procedures: `atomic-commit`, `mcp-tool-extension`,
-  `mutation-lifecycle`, `release`, `security-review`, `odoo-compat`, `web-ui`.
+  `mutation-lifecycle`, `release`, `security-review`, `odoo-compat`, `web-ui`,
+  `docs-maintenance`.
 
 ## Atomic commits
 
@@ -94,6 +95,19 @@ chore(scope): imperative summary
   boundary. Use `src/test_support.rs` and mocked Odoo responses; tests must not
   require a live server.
 - Keep the UI accessible and consistent with the existing design system.
+
+## Documentation
+
+- The Zensical documentation site lives in `docs/` and is configured by
+  `zensical.toml`; the README is a concise overview and link hub.
+- Update the relevant guide and technical pages in the same change whenever
+  configuration, tools, policy, approvals, remote transport, UI, or deployment
+  behavior changes. Follow `docs-maintenance`.
+- Build with `uvx --with-requirements requirements-docs.txt zensical build --clean --strict`
+  and fix all warnings before committing docs changes.
+- Regenerate admin screenshots with `node tools/screenshots/capture.mjs` after
+  admin UI changes and inspect the results. Use only fictional `.example` demo
+  data; never put real URLs or secrets in fixtures.
 
 ## Security
 
