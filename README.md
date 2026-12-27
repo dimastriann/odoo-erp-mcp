@@ -417,6 +417,14 @@ authenticated principal subject rather than `_meta.actor` claims.
 Anyone with the `approve` capability can approve their own request, so grant it
 only to accounts that are allowed to authorize high-risk mutations.
 
+On stdio connections where the MCP client advertises the `elicitation`
+capability during `initialize`, high-risk mutations also trigger a native
+`elicitation/create` prompt inside the chat session. Accepting the prompt
+approves the request and retries the mutation once in the same tool call;
+declining rejects the request; cancelling leaves it pending for the approval
+inbox. Elicitation is not available over the JSON HTTP transport, which keeps
+returning `approval_required`.
+
 #### Batch mutation semantics
 
 `odoo-create-batch` is all-or-nothing per Odoo create call and verifies every

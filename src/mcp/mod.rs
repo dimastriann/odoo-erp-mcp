@@ -1,3 +1,4 @@
+mod elicitation;
 mod runtime;
 mod server;
 

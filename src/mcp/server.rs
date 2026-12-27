@@ -4,7 +4,9 @@ use crate::context::{
     ActorIdentity, AgentIdentity, ClientIdentity, IdentitySource, RequestContext,
 };
 use crate::error::AppError;
+use crate::lifecycle::approval::{self, ApprovalId};
 use crate::mcp::McpRuntime;
+use crate::mcp::elicitation::{ElicitationBroker, ElicitationOutcome};
 use crate::observability;
 use crate::odoo::ClientManager;
 use crate::tools::catalog::{ToolName, tool_definitions};
@@ -86,12 +88,35 @@ fn request_context_with_principal(
     RequestContext::identified(client.clone(), agent, actor, instance)
 }
 
+const APPROVAL_ELICITATION_TIMEOUT: Duration = Duration::from_secs(300);
+
+#[derive(Clone, Copy, Debug, Default)]
+struct ClientCapabilities {
+    elicitation: bool,
+}
+
+impl ClientCapabilities {
+    fn from_initialize_request(request: &Value) -> Self {
+        let elicitation = request
+            .pointer("/params/capabilities/elicitation")
+            .is_some_and(|value| !value.is_null());
+        Self { elicitation }
+    }
+}
+
+#[derive(Default)]
+struct ClientSession {
+    client_identity: ClientIdentity,
+    capabilities: ClientCapabilities,
+}
+
 pub(crate) struct McpCore {
     config: Arc<RwLock<Config>>,
     client_manager: ClientManager,
     runtime: McpRuntime,
-    client_identity: ClientIdentity,
+    session: ClientSession,
     authenticated_actor: Option<String>,
+    elicitation: Option<ElicitationBroker>,
 }
 
 impl McpCore {
@@ -104,13 +129,19 @@ impl McpCore {
             config,
             client_manager,
             runtime,
-            client_identity: ClientIdentity::default(),
+            session: ClientSession::default(),
             authenticated_actor: None,
+            elicitation: None,
         }
     }
 
     pub(crate) fn with_authenticated_actor(mut self, subject: Option<String>) -> Self {
         self.authenticated_actor = subject;
+        self
+    }
+
+    pub(crate) fn with_elicitation(mut self, broker: ElicitationBroker) -> Self {
+        self.elicitation = Some(broker);
         self
     }
 
@@ -121,7 +152,8 @@ impl McpCore {
             &self.client_manager,
             &self.runtime,
             self.authenticated_actor.as_deref(),
-            &mut self.client_identity,
+            self.elicitation.as_ref(),
+            &mut self.session,
         )
         .await
     }
@@ -134,52 +166,72 @@ pub async fn run_server(
 ) {
     let stdin = io::stdin();
     let mut reader = BufReader::new(stdin).lines();
-    let mut core = McpCore::new(config, client_manager, runtime.clone());
+    let elicitation = ElicitationBroker::new(runtime.clone());
+    let core = Arc::new(tokio::sync::Mutex::new(
+        McpCore::new(config, client_manager, runtime.clone()).with_elicitation(elicitation.clone()),
+    ));
 
     while let Some(line) = reader.next_line().await.unwrap_or(None) {
         if line.trim().is_empty() {
             continue;
         }
 
-        if let Ok(request) = serde_json::from_str::<Value>(&line) {
-            let method = request
+        if let Ok(message) = serde_json::from_str::<Value>(&line) {
+            if message.get("method").is_none() && message.get("id").is_some() {
+                if !elicitation.handle_response(&message) {
+                    observability::log_event(
+                        "warn",
+                        "mcp_response_unmatched",
+                        json!({"id": message.get("id").cloned().unwrap_or(Value::Null)}),
+                    );
+                }
+                continue;
+            }
+            let method = message
                 .get("method")
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_string();
-            let tool = request
+            let tool = message
                 .pointer("/params/name")
                 .and_then(Value::as_str)
                 .map(str::to_string);
             if method == "notifications/initialized" {
                 runtime.mark_initialized();
             }
-            let started = Instant::now();
-            let response = core.handle_request(request).await;
-            let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-            let failed = response
-                .as_ref()
-                .and_then(|response| response.pointer("/result/isError"))
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
-            observability::metrics().record_request(failed);
-            if method == "tools/call" {
-                observability::metrics().record_tool_call(failed);
-            }
-            observability::log_event(
-                "info",
-                "mcp_request",
-                json!({
-                    "method": method,
-                    "tool": tool,
-                    "duration_ms": duration_ms,
-                    "failed": failed,
-                    "config_revision": runtime.revision()
-                }),
-            );
-            if let Some(resp) = response {
-                runtime.send(resp);
-            }
+            let core = Arc::clone(&core);
+            let runtime = runtime.clone();
+            tokio::spawn(async move {
+                let started = Instant::now();
+                let response = {
+                    let mut core = core.lock().await;
+                    core.handle_request(message).await
+                };
+                let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+                let failed = response
+                    .as_ref()
+                    .and_then(|response| response.pointer("/result/isError"))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                observability::metrics().record_request(failed);
+                if method == "tools/call" {
+                    observability::metrics().record_tool_call(failed);
+                }
+                observability::log_event(
+                    "info",
+                    "mcp_request",
+                    json!({
+                        "method": method,
+                        "tool": tool,
+                        "duration_ms": duration_ms,
+                        "failed": failed,
+                        "config_revision": runtime.revision()
+                    }),
+                );
+                if let Some(response) = response {
+                    runtime.send(response);
+                }
+            });
         } else {
             runtime.send(json!({
                 "jsonrpc": "2.0",
@@ -196,7 +248,8 @@ async fn handle_request_with_identity(
     client_manager: &ClientManager,
     runtime: &McpRuntime,
     authenticated_actor: Option<&str>,
-    client_identity: &mut ClientIdentity,
+    elicitation: Option<&ElicitationBroker>,
+    session: &mut ClientSession,
 ) -> Option<Value> {
     let method = req.get("method").and_then(|m| m.as_str()).unwrap_or("");
     let id = req.get("id").cloned().unwrap_or(Value::Null);
@@ -207,7 +260,7 @@ async fn handle_request_with_identity(
             let client_info = req
                 .get("params")
                 .and_then(|params| params.get("clientInfo"));
-            *client_identity = client_info
+            session.client_identity = client_info
                 .map(|info| {
                     ClientIdentity::claimed(
                         info.get("name").and_then(Value::as_str).map(str::to_owned),
@@ -218,6 +271,7 @@ async fn handle_request_with_identity(
                     )
                 })
                 .unwrap_or_default();
+            session.capabilities = ClientCapabilities::from_initialize_request(&req);
             Some(json!({
             "jsonrpc": "2.0",
             "id": id,
@@ -266,7 +320,7 @@ async fn handle_request_with_identity(
                 .and_then(|i| i.as_str())
                 .unwrap_or("");
             let audit_context = request_context_with_principal(
-                client_identity,
+                &session.client_identity,
                 &params,
                 instance_target.to_string(),
                 authenticated_actor,
@@ -488,7 +542,7 @@ async fn handle_request_with_identity(
             };
 
             let request_context = request_context_with_principal(
-                client_identity,
+                &session.client_identity,
                 &params,
                 instance_obj.name.clone(),
                 authenticated_actor,
@@ -511,7 +565,8 @@ async fn handle_request_with_identity(
                         "model": model
                     })),
             );
-            let result = execute_tool_with_policy(
+            let original_arguments = arguments.clone();
+            let mut result = execute_tool_with_policy(
                 tool_name,
                 arguments,
                 &request_context,
@@ -524,6 +579,65 @@ async fn handle_request_with_identity(
                 },
             )
             .await;
+            if let (Some(broker), true) = (elicitation, session.capabilities.elicitation) {
+                let pending_approval = match &result {
+                    ToolExecutionResult::ApprovalRequired(value) => Some(value.clone()),
+                    ToolExecutionResult::Success(_) | ToolExecutionResult::Failure(_) => None,
+                };
+                if let Some(approval_value) = pending_approval
+                    && let Some(approval_id) = approval_value
+                        .pointer("/approval/id")
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                {
+                    let outcome = broker
+                        .elicit(
+                            approval_elicitation_message(&approval_value),
+                            approval_elicitation_schema(),
+                            APPROVAL_ELICITATION_TIMEOUT,
+                        )
+                        .await;
+                    match outcome {
+                        ElicitationOutcome::Accepted(content)
+                            if content.get("approve").and_then(Value::as_bool) == Some(true) =>
+                        {
+                            match ApprovalId::try_parse(&approval_id).and_then(|id| {
+                                approval::approve_approval_with_context(id, &request_context)
+                            }) {
+                                Ok(_) => {
+                                    let mut retry_arguments = original_arguments;
+                                    retry_arguments["approval_id"] = json!(approval_id);
+                                    result = execute_tool_with_policy(
+                                        tool_name,
+                                        retry_arguments,
+                                        &request_context,
+                                        &odoo_client,
+                                        query_limits,
+                                        approval_ttl_secs,
+                                        MutationPolicy {
+                                            approval: &instance_obj.approval_policy,
+                                            risk: &instance_obj.risk_policy,
+                                        },
+                                    )
+                                    .await;
+                                }
+                                Err(error) => result = ToolExecutionResult::Failure(error),
+                            }
+                        }
+                        ElicitationOutcome::Accepted(_) | ElicitationOutcome::Declined => {
+                            if let Ok(id) = ApprovalId::try_parse(&approval_id)
+                                && approval::reject_approval_with_context(id, &request_context)
+                                    .is_ok()
+                            {
+                                result = ToolExecutionResult::Failure(AppError::authorization(
+                                    "Approval request was declined by the user",
+                                ));
+                            }
+                        }
+                        ElicitationOutcome::Cancelled | ElicitationOutcome::Unavailable => {}
+                    }
+                }
+            }
             let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
             let outcome = audit_outcome(&result);
             let _ = audit::record(
@@ -566,6 +680,109 @@ fn audit_outcome(result: &ToolExecutionResult) -> AuditOutcome {
         ToolExecutionResult::ApprovalRequired(_) => AuditOutcome::Pending,
         ToolExecutionResult::Failure(_) => AuditOutcome::Failure,
     }
+}
+
+fn approval_elicitation_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "approve": {
+                "type": "boolean",
+                "title": "Approve mutation",
+                "description": "Set to true to approve and execute this high-risk mutation, or false to decline it."
+            }
+        },
+        "required": ["approve"]
+    })
+}
+
+fn approval_elicitation_message(approval: &Value) -> String {
+    let kind = approval
+        .pointer("/approval/operation_kind")
+        .and_then(Value::as_str)
+        .unwrap_or("mutation");
+    let model = approval
+        .pointer("/approval/model")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown");
+    let instance = approval
+        .pointer("/approval/instance")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown");
+    let approval_id = approval
+        .pointer("/approval/id")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown");
+    let risk = approval
+        .pointer("/risk/level")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown");
+    let mut message = format!(
+        "Approve high-risk Odoo {kind} on {model} for instance {instance} (risk: {risk}, approval: {approval_id})?"
+    );
+    if let Some(reason) = approval.pointer("/risk/reason").and_then(Value::as_str)
+        && !reason.is_empty()
+    {
+        message.push_str(&format!(" Risk: {reason}."));
+    }
+    if let Some(summary) = summarize_approval(approval) {
+        message.push(' ');
+        message.push_str(&summary);
+    }
+    message
+}
+
+fn summarize_approval(approval: &Value) -> Option<String> {
+    let summary = approval.pointer("/approval/summary")?;
+    let mut parts = Vec::new();
+    if let Some(workflow) = summary.get("workflow").and_then(Value::as_str) {
+        let method = summary
+            .get("method")
+            .and_then(Value::as_str)
+            .map(|method| format!(" ({method})"))
+            .unwrap_or_default();
+        parts.push(format!("workflow {workflow}{method}"));
+    }
+    if let Some(count) = summary
+        .get("record_count")
+        .and_then(Value::as_u64)
+        .filter(|count| *count > 0)
+    {
+        let ids = summary
+            .get("record_ids")
+            .and_then(Value::as_array)
+            .map(|ids| {
+                ids.iter()
+                    .filter_map(Value::as_i64)
+                    .take(10)
+                    .map(|id| id.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+            .unwrap_or_default();
+        if ids.is_empty() {
+            parts.push(format!("records: {count}"));
+        } else {
+            parts.push(format!("records: {count} [{ids}]"));
+        }
+    }
+    for (key, label) in [("values", "values"), ("kwargs", "arguments")] {
+        if let Some(object) = summary
+            .get(key)
+            .and_then(Value::as_object)
+            .filter(|object| !object.is_empty())
+        {
+            parts.push(format!("{label}: {}", Value::Object(object.clone())));
+        }
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    let mut text = parts.join("; ");
+    if text.chars().count() > 600 {
+        text = text.chars().take(597).collect::<String>() + "...";
+    }
+    Some(text)
 }
 
 fn filtered_tool_definitions(config: &Config) -> Value {
@@ -647,7 +864,8 @@ async fn handle_request(
         client_manager,
         &runtime,
         None,
-        &mut ClientIdentity::default(),
+        None,
+        &mut ClientSession::default(),
     )
     .await
 }
@@ -680,21 +898,31 @@ mod tests {
     async fn initialize_captures_untrusted_client_identity_for_the_session() {
         let config = multi_instance_config();
         let client_manager = ClientManager::new();
-        let mut client = ClientIdentity::default();
+        let mut session = ClientSession::default();
         let req = json!({
             "jsonrpc": "2.0",
             "id": 1,
             "method": "initialize",
             "params": {
-                "clientInfo": {"name": "codex", "version": "1.2.3"}
+                "clientInfo": {"name": "codex", "version": "1.2.3"},
+                "capabilities": {"elicitation": {}}
             }
         });
 
         let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
         let runtime = McpRuntime::new(sender);
-        handle_request_with_identity(req, &config, &client_manager, &runtime, None, &mut client)
-            .await;
+        handle_request_with_identity(
+            req,
+            &config,
+            &client_manager,
+            &runtime,
+            None,
+            None,
+            &mut session,
+        )
+        .await;
 
+        let client = &session.client_identity;
         assert_eq!(client.name.as_deref(), Some("codex"));
         assert_eq!(client.version.as_deref(), Some("1.2.3"));
         assert_eq!(client.source, IdentitySource::McpInitialize);
@@ -702,6 +930,222 @@ mod tests {
             client.source.trust(),
             crate::context::IdentityTrust::Untrusted
         );
+        assert!(session.capabilities.elicitation);
+    }
+
+    #[tokio::test]
+    async fn tool_call_elicitation_approves_and_retries_the_mutation() {
+        use crate::test_support::{MockOdooServer, authentication_success, json_rpc_success};
+
+        let odoo = MockOdooServer::start_with_responses(vec![
+            authentication_success(7),
+            json_rpc_success(json!(true)),
+            json_rpc_success(json!([])),
+        ])
+        .await;
+        let config: Arc<RwLock<Config>> = Arc::new(RwLock::new(
+            serde_json::from_value(json!({
+                "instances": [{
+                    "id": "elicitation-instance",
+                    "name": "Elicitation Instance",
+                    "url": odoo.base_url().to_string(),
+                    "db": "test-db",
+                    "username": "admin",
+                    "password": "secret",
+                    "active": true,
+                    "mode": "crud",
+                    "rpc_transport": "jsonrpc"
+                }],
+                "prompts": []
+            }))
+            .unwrap(),
+        ));
+        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+        let runtime = McpRuntime::new(sender);
+        let broker = ElicitationBroker::new(runtime.clone());
+        let core = Arc::new(tokio::sync::Mutex::new(
+            McpCore::new(config, ClientManager::new(), runtime).with_elicitation(broker.clone()),
+        ));
+        core.lock()
+            .await
+            .handle_request(json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {"capabilities": {"elicitation": {}}}
+            }))
+            .await
+            .unwrap();
+
+        let tool_core = Arc::clone(&core);
+        let pending = tokio::spawn(async move {
+            tool_core
+                .lock()
+                .await
+                .handle_request(json!({
+                    "jsonrpc": "2.0",
+                    "id": 2,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "odoo-delete",
+                        "arguments": {"model": "res.partner", "ids": [88_001]}
+                    }
+                }))
+                .await
+                .unwrap()
+        });
+        let request = tokio::time::timeout(Duration::from_secs(5), receiver.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(request["method"], "elicitation/create");
+        assert!(
+            request["params"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("res.partner")
+        );
+        assert!(broker.handle_response(&json!({
+            "jsonrpc": "2.0",
+            "id": request["id"],
+            "result": {"action": "accept", "content": {"approve": true}}
+        })));
+
+        let response = tokio::time::timeout(Duration::from_secs(5), pending)
+            .await
+            .unwrap()
+            .unwrap();
+
+        assert_ne!(response["result"]["isError"], true);
+        assert_eq!(response["result"]["content"][0]["text"], "true");
+        assert_eq!(odoo.requests().await.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn tool_call_elicitation_decline_rejects_without_executing() {
+        use crate::test_support::{MockOdooServer, authentication_success};
+
+        let odoo = MockOdooServer::start(authentication_success(7)).await;
+        let config: Arc<RwLock<Config>> = Arc::new(RwLock::new(
+            serde_json::from_value(json!({
+                "instances": [{
+                    "id": "elicitation-instance",
+                    "name": "Elicitation Instance",
+                    "url": odoo.base_url().to_string(),
+                    "db": "test-db",
+                    "username": "admin",
+                    "password": "secret",
+                    "active": true,
+                    "mode": "crud",
+                    "rpc_transport": "jsonrpc"
+                }],
+                "prompts": []
+            }))
+            .unwrap(),
+        ));
+        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+        let runtime = McpRuntime::new(sender);
+        let broker = ElicitationBroker::new(runtime.clone());
+        let core = Arc::new(tokio::sync::Mutex::new(
+            McpCore::new(config, ClientManager::new(), runtime).with_elicitation(broker.clone()),
+        ));
+        core.lock()
+            .await
+            .handle_request(json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {"capabilities": {"elicitation": {}}}
+            }))
+            .await
+            .unwrap();
+
+        let tool_core = Arc::clone(&core);
+        let pending = tokio::spawn(async move {
+            tool_core
+                .lock()
+                .await
+                .handle_request(json!({
+                    "jsonrpc": "2.0",
+                    "id": 2,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "odoo-delete",
+                        "arguments": {"model": "res.partner", "ids": [88_002]}
+                    }
+                }))
+                .await
+                .unwrap()
+        });
+        let request = tokio::time::timeout(Duration::from_secs(5), receiver.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(broker.handle_response(&json!({
+            "jsonrpc": "2.0",
+            "id": request["id"],
+            "result": {"action": "decline"}
+        })));
+
+        let response = tokio::time::timeout(Duration::from_secs(5), pending)
+            .await
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(response["result"]["isError"], true);
+        assert!(
+            response["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("declined")
+        );
+        assert_eq!(odoo.requests().await.len(), 1);
+        let request_state = crate::lifecycle::approval::list_approvals()
+            .unwrap()
+            .into_iter()
+            .find(|request| request.summary.record_ids.contains(&88_002))
+            .map(|request| request.state);
+        assert_eq!(
+            request_state,
+            Some(crate::lifecycle::approval::ApprovalState::Rejected)
+        );
+    }
+
+    #[test]
+    fn approval_elicitation_message_includes_risk_and_target_summary() {
+        let detail = json!({
+            "approval": {
+                "id": "approval-1",
+                "operation_kind": "update",
+                "model": "res.partner",
+                "instance": "prod",
+                "summary": {
+                    "record_count": 2,
+                    "record_ids": [1, 2],
+                    "values": {"name": "Alpha"}
+                }
+            },
+            "risk": {"level": "high", "reason": "bulk operation requires high risk"}
+        });
+
+        let message = approval_elicitation_message(&detail);
+
+        assert!(message.contains("res.partner"));
+        assert!(message.contains("approval: approval-1"));
+        assert!(message.contains("bulk operation requires high risk"));
+        assert!(message.contains("records: 2 [1, 2]"));
+        assert!(message.contains("Alpha"));
+    }
+
+    #[test]
+    fn initialize_detects_elicitation_capability_absence() {
+        let without = json!({"params": {"capabilities": {}}});
+        let with_null = json!({"params": {"capabilities": {"elicitation": null}}});
+        let with = json!({"params": {"capabilities": {"elicitation": {}}}});
+
+        assert!(!ClientCapabilities::from_initialize_request(&without).elicitation);
+        assert!(!ClientCapabilities::from_initialize_request(&with_null).elicitation);
+        assert!(ClientCapabilities::from_initialize_request(&with).elicitation);
     }
 
     #[tokio::test]
@@ -722,9 +1166,15 @@ mod tests {
 
         core.handle_request(req).await;
 
-        assert_eq!(core.client_identity.name.as_deref(), Some("codex"));
-        assert_eq!(core.client_identity.version.as_deref(), Some("1.2.3"));
-        assert_eq!(core.client_identity.source, IdentitySource::McpInitialize);
+        assert_eq!(core.session.client_identity.name.as_deref(), Some("codex"));
+        assert_eq!(
+            core.session.client_identity.version.as_deref(),
+            Some("1.2.3")
+        );
+        assert_eq!(
+            core.session.client_identity.source,
+            IdentitySource::McpInitialize
+        );
     }
 
     #[test]
