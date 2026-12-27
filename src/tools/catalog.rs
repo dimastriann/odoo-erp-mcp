@@ -700,7 +700,7 @@ pub(crate) fn tool_definitions() -> Value {
                     "instance": { "type": "string", "description": "Target Odoo instance ID or Name (optional, defaults to active instance)" },
                     "workflow": {
                         "type": "string",
-                        "enum": ["sale_order_confirm", "sale_order_cancel", "invoice_post", "account_move_cancel", "stock_picking_validate", "purchase_order_confirm", "post_sale_order_message"]
+                        "enum": ["sale_order_confirm", "sale_order_cancel", "invoice_post", "account_move_cancel", "stock_picking_validate", "purchase_order_confirm", "purchase_order_cancel", "post_sale_order_message"]
                     },
                     "model": { "type": "string", "description": "Must match the workflow registry model" },
                     "method": { "type": "string", "description": "Must match the workflow registry method" },

@@ -22,7 +22,7 @@ A high-performance, secure Model Context Protocol (MCP) server built in Rust for
     - `odoo-create-batch`, `odoo-update-batch`, `odoo-delete-batch`: Batch mutations with per-item results and approval gating.
     - `odoo-preview`: Preview create, update, or delete operations without writing.
     - `odoo-get-model-schema`, `odoo-get-relations`, `odoo-get-enum-values`, `odoo-get-required-fields`, `odoo-find-relation-path`, `odoo-explain-relation`: Discover and explain Odoo semantics and relationships.
-    - `odoo-list-workflows`, `odoo-workflow`: Run curated, approval-gated business actions such as sales-order confirmation, invoice posting, stock validation, cancellation, and sale-order chatter messages.
+    - `odoo-list-workflows`, `odoo-workflow`: Run curated, approval-gated business actions such as sales-order confirmation/cancellation, invoice posting, stock validation, purchase-order confirmation/cancellation, and sale-order chatter messages.
     - `odoo-list-approvals`, `odoo-approve`, `odoo-reject`: Inspect and decide approval requests from an MCP chat session; requires the `approve` capability.
     - `odoo-plan-query`: Compile a typed, read-only natural-language query intent into a validated plan with resolved models, fields, relationships, domain, explanation, and cost estimate.
     - `odoo-aggregate`, `odoo-list-business-reports`, `odoo-business-report`: Run protected aggregations and curated sales, inventory, CRM, accounting, and purchasing reports. Reports accept `company_id`, resolve its currency, and return the effective date range and timezone.

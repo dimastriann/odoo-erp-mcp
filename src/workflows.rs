@@ -63,6 +63,13 @@ pub(crate) const WORKFLOWS: &[WorkflowDefinition] = &[
         arguments: NO_ARGS,
     },
     WorkflowDefinition {
+        name: "purchase_order_cancel",
+        model: "purchase.order",
+        method: "button_cancel",
+        description: "Cancel a purchase order",
+        arguments: NO_ARGS,
+    },
+    WorkflowDefinition {
         name: "post_sale_order_message",
         model: "sale.order",
         method: "message_post",
@@ -174,5 +181,8 @@ mod tests {
             .is_err()
         );
         assert!(find("unknown").is_none());
+        let cancel_purchase = find("purchase_order_cancel").unwrap();
+        assert!(validate_target(cancel_purchase, "purchase.order", "button_cancel").is_ok());
+        assert!(validate_target(cancel_purchase, "purchase.order", "button_confirm").is_err());
     }
 }
