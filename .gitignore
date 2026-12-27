@@ -12,3 +12,6 @@ audit.log.jsonl
 data/
 opencode.json
 tools/screenshots/node_modules/
+site/
+.venv/
+__pycache__/
