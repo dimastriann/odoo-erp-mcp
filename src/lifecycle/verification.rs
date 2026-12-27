@@ -325,7 +325,14 @@ pub(crate) async fn verify_delete(
         .filter_map(|id| id.as_i64())
         .collect::<Vec<_>>();
     let records = odoo
-        .read(&operation.model, ids.clone(), json!(["id"]))
+        .search_read(
+            &operation.model,
+            json!([["id", "in", ids]]),
+            json!(["id"]),
+            None,
+            u64::try_from(ids.len()).unwrap_or(u64::MAX),
+            None,
+        )
         .await?;
     let mut result = VerificationResult::new(operation, VerificationStatus::Verified);
     result.checked_records = ids.len();
@@ -387,6 +394,41 @@ mod tests {
     fn delete_verification_requires_record_absence() {
         assert!(deleted_records_absent(&json!([])));
         assert!(!deleted_records_absent(&json!([{"id": 1}])));
+    }
+
+    #[tokio::test]
+    async fn delete_verification_uses_search_read_for_missing_records() {
+        use crate::test_support::{MockOdooServer, authentication_success, json_rpc_success};
+
+        let server = MockOdooServer::start_with_responses(vec![
+            authentication_success(7),
+            json_rpc_success(json!([])),
+        ])
+        .await;
+        let odoo = OdooClient::new(
+            server.base_url().to_string(),
+            "test-db".to_string(),
+            "admin".to_string(),
+            "secret".to_string(),
+        )
+        .await
+        .unwrap();
+        let operation = Operation::new(
+            OperationKind::Delete,
+            "res.partner",
+            OperationPayload::new(json!({"ids": [7, 8]})).unwrap(),
+        );
+
+        let result = verify_delete(&odoo, &operation).await.unwrap();
+
+        assert_eq!(result.status, VerificationStatus::Verified);
+        assert_eq!(result.checked_records, 2);
+        let requests = server.requests().await;
+        assert_eq!(requests[1]["params"]["args"][4], "search_read");
+        assert_eq!(
+            requests[1]["params"]["args"][5],
+            json!([[["id", "in", [7, 8]]]])
+        );
     }
 
     #[test]
