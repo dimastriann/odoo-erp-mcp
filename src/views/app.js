@@ -139,6 +139,21 @@ createApp({
         const approveApproval = id => decideApproval(id, 'approve');
         const rejectApproval = id => decideApproval(id, 'reject');
 
+        function approvalSummaryLines(approval) {
+            const summary = approval?.summary || {};
+            const lines = [];
+            if (summary.workflow) lines.push(`Workflow: ${summary.workflow}${summary.method ? ` (${summary.method})` : ''}`);
+            const count = Number(summary.record_count || 0);
+            if (count) {
+                const ids = Array.isArray(summary.record_ids) ? summary.record_ids : [];
+                const shown = ids.length ? ` [${ids.join(', ')}${count > ids.length ? ', …' : ''}]` : '';
+                lines.push(`Records: ${count}${shown}`);
+            }
+            if (summary.values && Object.keys(summary.values).length) lines.push(`Values: ${JSON.stringify(summary.values)}`);
+            if (summary.kwargs && Object.keys(summary.kwargs).length) lines.push(`Arguments: ${JSON.stringify(summary.kwargs)}`);
+            return lines;
+        }
+
         async function fetchVersion() {
             const response = await fetch('/api/version');
             if (response.ok) serverVersion.value = (await response.json()).version;
@@ -271,6 +286,6 @@ createApp({
         function toggleDarkMode() { isDark.value = !isDark.value; localStorage.setItem('theme', isDark.value ? 'dark' : 'light'); document.documentElement.classList.toggle('light', !isDark.value); }
 
         onMounted(() => { document.documentElement.classList.toggle('light', !isDark.value); fetchVersion(); fetchConfig(); });
-        return { isDark, authenticated, loginForm, loginError, formError, config, approvals, tools, serverVersion, instanceSearch, toolSearch, toolCapability, toolCapabilities, filteredTools, pageSize, instancePage, toolPage, promptPage, approvalPage, instancePaged, toolPaged, promptPaged, approvalPaged, toolsTotal, toolsEnabled, toolsDisabled, folderCount, ungroupedCount, toolStatsFor, setPage, setPageSize, activeCount, filteredInstances, showInstanceModal, showPromptModal, showFolderModal, newInstance, newPrompt, newFolder, folderFilter, foldersById, getFolderName, capabilities, login, logout, openInstanceModal, openPromptModal, openFolderModal, saveInstance, saveFolder, deleteFolder, savePrompt, deleteInstance, deletePrompt, toggleActive, updateGlobalMode, getInstanceMode, displayMode, toggleCapability, toggleDarkMode, approveApproval, rejectApproval, setToolEnabled, toggleInstanceTool };
+        return { isDark, authenticated, loginForm, loginError, formError, config, approvals, tools, serverVersion, instanceSearch, toolSearch, toolCapability, toolCapabilities, filteredTools, pageSize, instancePage, toolPage, promptPage, approvalPage, instancePaged, toolPaged, promptPaged, approvalPaged, toolsTotal, toolsEnabled, toolsDisabled, folderCount, ungroupedCount, toolStatsFor, setPage, setPageSize, activeCount, filteredInstances, showInstanceModal, showPromptModal, showFolderModal, newInstance, newPrompt, newFolder, folderFilter, foldersById, getFolderName, capabilities, login, logout, openInstanceModal, openPromptModal, openFolderModal, saveInstance, saveFolder, deleteFolder, savePrompt, deleteInstance, deletePrompt, toggleActive, updateGlobalMode, getInstanceMode, displayMode, toggleCapability, toggleDarkMode, approveApproval, rejectApproval, approvalSummaryLines, setToolEnabled, toggleInstanceTool };
     }
 }).mount('#app');

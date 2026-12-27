@@ -210,14 +210,9 @@ fn authorize_mutation(
         Err(error) => return Err(ToolExecutionResult::Failure(error)),
     }
     let ttl = i64::try_from(approval_ttl_secs).unwrap_or(i64::MAX);
-    let request = approval::request_approval(
-        operation,
-        context,
-        Some(assessment.level),
-        ttl,
-        now_seconds(),
-    )
-    .map_err(ToolExecutionResult::Failure)?;
+    let request =
+        approval::request_approval(operation, context, Some(&assessment), ttl, now_seconds())
+            .map_err(ToolExecutionResult::Failure)?;
     let instructions = if request.state == ApprovalState::Approved {
         "Approval already granted. Retry the same tool call with identical arguments and approval_id from retry_with."
     } else {

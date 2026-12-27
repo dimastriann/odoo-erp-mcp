@@ -617,6 +617,7 @@ mod tests {
             "Default deny is active",
             "Approve",
             "Reject",
+            "Requested by",
             "MCP tools",
             "RPC transport",
             "Instance tool overrides",
@@ -635,6 +636,7 @@ mod tests {
             "delete payload.has_password",
             "payload.permissions",
             "confirm_empty_policy",
+            "approvalSummaryLines",
         ] {
             assert!(
                 javascript.contains(behavior),

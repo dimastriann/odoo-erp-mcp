@@ -149,7 +149,6 @@ mod tests {
     use super::*;
     use crate::context::{ActorIdentity, ClientIdentity, IdentitySource};
     use crate::lifecycle::operation::{Operation, OperationKind, OperationPayload};
-    use crate::risk::RiskLevel;
     use std::time::{SystemTime, UNIX_EPOCH};
     use uuid::Uuid;
 
@@ -196,14 +195,8 @@ mod tests {
             "res.partner",
             OperationPayload::new(json!({"ids": [1], "vals": {"name": marker}})).unwrap(),
         );
-        let request = approval::request_approval(
-            &operation,
-            &owner,
-            Some(RiskLevel::High),
-            900,
-            now_seconds(),
-        )
-        .unwrap();
+        let request =
+            approval::request_approval(&operation, &owner, None, 900, now_seconds()).unwrap();
         (request.id, owner)
     }
 

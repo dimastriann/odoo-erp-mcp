@@ -6,9 +6,9 @@ use crate::config::Config;
 use crate::context::RequestContext;
 use crate::error::AppError;
 use crate::lifecycle::operation::{Operation, OperationClass, OperationKind};
-use crate::risk::RiskLevel;
+use crate::risk::{RiskAssessment, RiskLevel};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -81,6 +81,90 @@ impl ApprovalPolicy {
     }
 }
 
+const MAX_SUMMARY_IDS: usize = 50;
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub(crate) struct ApprovalSummary {
+    #[serde(default)]
+    pub(crate) record_count: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) record_ids: Vec<i64>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) values: BTreeMap<String, Value>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) kwargs: BTreeMap<String, Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) workflow: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) method: Option<String>,
+}
+
+impl ApprovalSummary {
+    pub(crate) fn from_operation(operation: &Operation) -> Self {
+        let payload = operation.payload.as_value();
+        let mut ids = payload
+            .get("ids")
+            .and_then(Value::as_array)
+            .map(|items| items.iter().filter_map(Value::as_i64).collect::<Vec<_>>())
+            .unwrap_or_default();
+        if ids.is_empty()
+            && let Some(id) = payload.get("id").and_then(Value::as_i64)
+        {
+            ids.push(id);
+        }
+        if ids.is_empty()
+            && let Some(records) = payload.get("records").and_then(Value::as_array)
+        {
+            ids.extend(
+                records
+                    .iter()
+                    .filter_map(|record| record.get("id").and_then(Value::as_i64)),
+            );
+        }
+        let record_count = if !ids.is_empty() {
+            ids.len()
+        } else {
+            payload
+                .get("vals_list")
+                .and_then(Value::as_array)
+                .map_or(1, Vec::len)
+        };
+        let record_ids = ids.into_iter().take(MAX_SUMMARY_IDS).collect();
+        let values = redacted_map(payload.get("vals"));
+        let kwargs = redacted_map(payload.get("kwargs"));
+        Self {
+            record_count,
+            record_ids,
+            values,
+            kwargs,
+            workflow: payload
+                .get("workflow")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            method: payload
+                .get("method")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+        }
+    }
+}
+
+fn redacted_map(value: Option<&Value>) -> BTreeMap<String, Value> {
+    let Some(object) = value.and_then(Value::as_object) else {
+        return BTreeMap::new();
+    };
+    let redacted = audit::redact_details(Value::Object(object.clone()));
+    redacted
+        .as_object()
+        .map(|object| {
+            object
+                .iter()
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub(crate) struct ApprovalRequest {
     pub(crate) id: ApprovalId,
@@ -93,6 +177,12 @@ pub(crate) struct ApprovalRequest {
     pub(crate) instance: String,
     #[serde(default = "default_tenant")]
     pub(crate) tenant: String,
+    #[serde(default)]
+    pub(crate) summary: ApprovalSummary,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) risk_level: Option<RiskLevel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) risk_reason: Option<String>,
     pub(crate) requested_at: i64,
     pub(crate) expires_at: i64,
     pub(crate) state: ApprovalState,
@@ -120,6 +210,9 @@ impl ApprovalRequest {
             actor_subject: context.actor.subject.clone(),
             instance: context.instance.clone(),
             tenant: context.tenant_or_default().to_string(),
+            summary: ApprovalSummary::from_operation(operation),
+            risk_level: None,
+            risk_reason: None,
             requested_at: now,
             expires_at: now.saturating_add(ttl_seconds),
             state: ApprovalState::Pending,
@@ -340,7 +433,7 @@ fn same_pending_request(
 pub(crate) fn request_approval(
     operation: &Operation,
     context: &RequestContext,
-    risk: Option<RiskLevel>,
+    risk: Option<&RiskAssessment>,
     ttl_seconds: i64,
     now: i64,
 ) -> Result<ApprovalRequest, AppError> {
@@ -361,14 +454,18 @@ pub(crate) fn request_approval(
             return Ok(request);
         }
     }
-    let request = ApprovalRequest::for_operation(operation, context, now, ttl_seconds)?;
+    let mut request = ApprovalRequest::for_operation(operation, context, now, ttl_seconds)?;
+    if let Some(risk) = risk {
+        request.risk_level = Some(risk.level);
+        request.risk_reason = Some(risk.reason.clone());
+    }
     storage.insert(request.clone())?;
     let mut event = AuditEvent::new(AuditEventKind::ApprovalRequested, AuditOutcome::Pending)
         .with_context(context)
         .with_operation(operation)
         .with_details(json!({"approval_id": request.id.to_string()}));
     if let Some(risk) = risk {
-        event = event.with_risk(risk);
+        event = event.with_risk(risk.level);
     }
     let _ = audit::record(event);
     Ok(request)
@@ -876,6 +973,116 @@ mod tests {
         assert!(!policy.requires_approval(RiskLevel::High));
         assert!(policy.bypasses_default_gate(RiskLevel::High));
         assert!(!policy.bypasses_default_gate(RiskLevel::Medium));
+    }
+
+    #[test]
+    fn approval_summary_captures_target_and_redacts_operation_values() {
+        let operation = Operation::new(
+            OperationKind::Update,
+            "res.partner",
+            OperationPayload::new(json!({
+                "ids": [1, 2],
+                "vals": {"name": "Alpha", "password": "secret-value"}
+            }))
+            .unwrap(),
+        );
+
+        let summary = ApprovalSummary::from_operation(&operation);
+
+        assert_eq!(summary.record_count, 2);
+        assert_eq!(summary.record_ids, vec![1, 2]);
+        assert_eq!(summary.values["name"], json!("Alpha"));
+        assert_eq!(summary.values["password"], json!("[REDACTED]"));
+    }
+
+    #[test]
+    fn approval_summary_captures_workflows_and_batch_counts() {
+        let workflow = Operation::new(
+            OperationKind::Update,
+            "sale.order",
+            OperationPayload::new(json!({
+                "ids": [9],
+                "workflow": "sale_order_confirm",
+                "method": "action_confirm",
+                "kwargs": {"context": {"lang": "en_US"}}
+            }))
+            .unwrap(),
+        )
+        .classified(OperationClass::Workflow);
+        let summary = ApprovalSummary::from_operation(&workflow);
+        assert_eq!(summary.workflow.as_deref(), Some("sale_order_confirm"));
+        assert_eq!(summary.method.as_deref(), Some("action_confirm"));
+        assert_eq!(summary.record_count, 1);
+        assert_eq!(summary.kwargs["context"], json!({"lang": "en_US"}));
+
+        let batch = Operation::new(
+            OperationKind::Create,
+            "res.partner",
+            OperationPayload::new(json!({"vals_list": [{"name": "A"}, {"name": "B"}]})).unwrap(),
+        );
+        let summary = ApprovalSummary::from_operation(&batch);
+        assert_eq!(summary.record_count, 2);
+        assert!(summary.record_ids.is_empty());
+
+        let bulk = Operation::new(
+            OperationKind::Delete,
+            "res.partner",
+            OperationPayload::new(json!({"ids": (1..=60).collect::<Vec<_>>()})).unwrap(),
+        );
+        let summary = ApprovalSummary::from_operation(&bulk);
+        assert_eq!(summary.record_count, 60);
+        assert_eq!(summary.record_ids.len(), MAX_SUMMARY_IDS);
+    }
+
+    #[test]
+    fn approval_request_records_risk_assessment_details() {
+        let operation = Operation::new(
+            OperationKind::Delete,
+            "res.partner",
+            OperationPayload::new(json!({"ids": [7001]})).unwrap(),
+        );
+        let owner = context(Some(&format!("risk-owner-{}", Uuid::new_v4())), "prod");
+        let assessment = RiskAssessment {
+            level: RiskLevel::High,
+            source: crate::risk::RiskSource::OperationType,
+            reason: "delete risk".to_string(),
+        };
+
+        let request =
+            request_approval(&operation, &owner, Some(&assessment), 60, now_seconds()).unwrap();
+
+        assert_eq!(request.risk_level, Some(RiskLevel::High));
+        assert_eq!(request.risk_reason.as_deref(), Some("delete risk"));
+        assert_eq!(request.summary.record_ids, vec![7001]);
+    }
+
+    #[test]
+    fn legacy_approval_json_loads_without_summary_or_risk_fields() {
+        let id = ApprovalId::new();
+        let legacy = json!({
+            "id": id,
+            "operation_id": "op-1",
+            "operation_kind": "update",
+            "operation_class": "write",
+            "model": "res.partner",
+            "payload_hash": "abc",
+            "actor_subject": "u1",
+            "instance": "prod",
+            "tenant": "default",
+            "requested_at": 100,
+            "expires_at": 160,
+            "state": "pending"
+        });
+
+        let request: ApprovalRequest = serde_json::from_value(legacy).unwrap();
+
+        assert_legacy_summary_defaults(&request);
+    }
+
+    fn assert_legacy_summary_defaults(request: &ApprovalRequest) {
+        assert_eq!(request.summary, ApprovalSummary::default());
+        assert_eq!(request.risk_level, None);
+        assert_eq!(request.risk_reason, None);
     }
 
     #[test]
