@@ -307,7 +307,7 @@ async fn handle_request_with_identity(
             let name = params.get("name").and_then(|n| n.as_str()).unwrap_or("");
             let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
             let respond = |result| tool_call_response(id.clone(), result, revision);
-            let tool_name = match ToolName::try_from(name) {
+            let tool_name = match name.parse::<ToolName>() {
                 Ok(tool_name) => tool_name,
                 Err(()) => {
                     return Some(respond(ToolExecutionResult::Failure(

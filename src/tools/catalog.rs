@@ -230,10 +230,10 @@ impl ToolName {
     }
 }
 
-impl TryFrom<&str> for ToolName {
-    type Error = ();
+impl std::str::FromStr for ToolName {
+    type Err = ();
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value {
             "odoo-search-read" => Ok(Self::SearchRead),
             "odoo-search-count" => Ok(Self::SearchCount),
@@ -891,7 +891,7 @@ mod tests {
 
         assert_eq!(definitions.len(), ToolName::ALL.len());
         for tool_name in ToolName::ALL {
-            assert_eq!(ToolName::try_from(tool_name.as_str()), Ok(tool_name));
+            assert_eq!(tool_name.as_str().parse::<ToolName>(), Ok(tool_name));
             assert_eq!(
                 definitions
                     .iter()
@@ -916,7 +916,7 @@ mod tests {
 
     #[test]
     fn unknown_tool_name_is_rejected() {
-        assert_eq!(ToolName::try_from("odoo-unknown"), Err(()));
+        assert_eq!("odoo-unknown".parse::<ToolName>(), Err(()));
     }
 
     #[test]

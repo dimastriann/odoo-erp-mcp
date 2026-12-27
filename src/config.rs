@@ -130,7 +130,8 @@ impl OdooInstance {
 
     #[allow(dead_code)] // Retained as the legacy string-based compatibility API.
     pub fn is_tool_allowed(&self, tool_name: &str, global_default_mode: &str) -> bool {
-        ToolName::try_from(tool_name)
+        tool_name
+            .parse::<ToolName>()
             .map(|tool| !self.policy_decision(tool, global_default_mode).is_denied())
             .unwrap_or(false)
     }
@@ -649,7 +650,7 @@ impl GlobalSettings {
 
 fn validate_tool_names(tools: &[String]) -> Result<(), String> {
     for (index, name) in tools.iter().enumerate() {
-        if ToolName::try_from(name.as_str()).is_err() {
+        if name.parse::<ToolName>().is_err() {
             return Err(format!("unknown tool name '{name}'"));
         }
         if tools[..index]

@@ -675,7 +675,7 @@ async fn handle_mcp_request(
         && let (Some(rbac), Some(tool_name)) = (
             &state.rbac,
             tool.as_deref()
-                .and_then(|name| ToolName::try_from(name).ok()),
+                .and_then(|name| name.parse::<ToolName>().ok()),
         )
     {
         if !rbac.authorize(principal.subject.as_deref(), tool_name.capability()) {

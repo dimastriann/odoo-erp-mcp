@@ -328,7 +328,7 @@ async fn get_tools(State(state): State<AppState>) -> Json<Value> {
         .flatten()
         .map(|definition| {
             let name = definition["name"].as_str().unwrap_or_default();
-            let tool = ToolName::try_from(name).ok();
+            let tool = name.parse::<ToolName>().ok();
             let enabled = !config
                 .global_settings
                 .disabled_tools
